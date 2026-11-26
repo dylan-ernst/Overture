@@ -24,15 +24,12 @@ struct MainWindowView: View {
         List(selection: $selection) {
             Section("Monitor") {
                 ForEach(MainSection.navigable) { section in
-                    Label(section.title, systemImage: section.symbolName)
-                        .tag(section)
-                        .badge(badge(for: section))
+                    sidebarRow(section)
                 }
             }
 
             Section {
-                Label(MainSection.settings.title, systemImage: MainSection.settings.symbolName)
-                    .tag(MainSection.settings)
+                sidebarRow(.settings)
             }
         }
         .navigationSplitViewColumnWidth(Theme.Size.sidebarWidth)
@@ -70,12 +67,26 @@ struct MainWindowView: View {
         }
     }
 
-    private func badge(for section: MainSection) -> Int {
-        switch section {
+    /// The tag must be the outermost modifier on the row.
+    ///
+    /// `.badge()` applied after `.tag()` discards the tag, and a row with no tag cannot be
+    /// selected: measured on the backing table as `selectedRow == -1` for every badged row,
+    /// which is why every section except Settings, the only one without a badge, was dead.
+    private func sidebarRow(_ section: MainSection) -> some View {
+        Label(section.title, systemImage: section.symbolName)
+            .badge(badge(for: section))
+            .tag(section)
+    }
+
+    /// Nil rather than zero, so a section with nothing to report shows no empty bubble.
+    private func badge(for section: MainSection) -> Text? {
+        let count = switch section {
         case .ports: environment.coordinator.visibleServices.count
         case .overview: environment.coordinator.relevantConflicts.count
         default: 0
         }
+
+        return count > 0 ? Text("\(count)") : nil
     }
 }
 
