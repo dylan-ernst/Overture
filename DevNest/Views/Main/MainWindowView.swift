@@ -7,8 +7,17 @@ struct MainWindowView: View {
 
     @State private var selection: MainSection = .overview
 
+    /// SwiftUI owns whether the sidebar is showing.
+    ///
+    /// Left unbound, `NavigationSplitView` decides for itself that the sidebar is visible,
+    /// while AppKit restores the collapsed state it autosaved under
+    /// "NSSplitView Subview Frames devnest.main". The two then disagree by one state, so a
+    /// toggle animates toward one answer and corrects to the other: a slow partial slide,
+    /// a snap, then a fast finish. Binding it leaves one source of truth.
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebar
         } detail: {
             // The animation belongs on the pane that changes, not on the split view. Put
