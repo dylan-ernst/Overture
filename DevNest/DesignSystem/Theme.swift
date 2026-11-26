@@ -25,7 +25,11 @@ enum Theme {
         static let statusDot: CGFloat = 7
         static let minimumWindowWidth: CGFloat = 900
         static let minimumWindowHeight: CGFloat = 560
+        /// A range rather than one pinned value, so the split view owns its own geometry
+        /// and nothing re-asserts an exact width over an animation in flight.
+        static let sidebarMinimumWidth: CGFloat = 180
         static let sidebarWidth: CGFloat = 196
+        static let sidebarMaximumWidth: CGFloat = 260
     }
 
     enum Typography {

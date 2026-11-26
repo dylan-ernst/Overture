@@ -11,13 +11,16 @@ struct MainWindowView: View {
         NavigationSplitView {
             sidebar
         } detail: {
+            // The animation belongs on the pane that changes, not on the split view. Put
+            // it on the whole window and it is also in scope for the sidebar's own slide,
+            // so two curves run over the same geometry at once.
             detail
                 .frame(minWidth: 620)
+                .animation(Theme.Motion.standard, value: selection)
         }
         .navigationTitle(selection.title)
         .toolbar { toolbarContent }
         .terminationConfirmation(environment.actions)
-        .animation(Theme.Motion.standard, value: selection)
     }
 
     private var sidebar: some View {
@@ -32,7 +35,11 @@ struct MainWindowView: View {
                 sidebarRow(.settings)
             }
         }
-        .navigationSplitViewColumnWidth(Theme.Size.sidebarWidth)
+        .navigationSplitViewColumnWidth(
+            min: Theme.Size.sidebarMinimumWidth,
+            ideal: Theme.Size.sidebarWidth,
+            max: Theme.Size.sidebarMaximumWidth
+        )
         .safeAreaInset(edge: .bottom) {
             SidebarFooter(coordinator: environment.coordinator)
         }
