@@ -50,6 +50,7 @@ final class AppEnvironment {
         let coordinator = ScanCoordinator(scanner: scanner, settings: settings, activity: activity)
         let actions = ServiceActions(
             controller: SignalProcessController(),
+            portScanner: LsofPortScanner(runner: runner),
             settings: settings,
             activity: activity
         )

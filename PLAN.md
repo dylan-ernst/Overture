@@ -113,6 +113,7 @@ One file of tokens, `DesignSystem/Theme.swift`, drives spacing, radii, type and 
 - [x] Relevance filter: macOS daemons, menu bar agents and GUI apps such as OneDrive and Control Center are hidden, the user's own toolchain and recognized frameworks always show, and the count of what was hidden is stated with a one click reveal
 - [x] Port conflict detection, reported only when it involves something the user can see
 - [x] Terminate with confirmation, SIGTERM first, guard against system processes
+- [x] Honest stop reporting: the port is re-checked afterwards, so a service a supervisor puts straight back is reported as restarted rather than stopped, and a likely managed service is flagged in the confirmation first
 - [x] Open localhost in the browser, copy URL, copy process details, reveal in Finder
 - [x] Settings: refresh interval, confirmation, force quit, browser scheme, appearance, menu bar count, system ports
 - [x] Activity log of what DevNest did and noticed this session
@@ -194,5 +195,6 @@ filter off.
 - `lsof` without root cannot see other users' sockets. Developer servers are the user's own, so this is not a practical limit.
 - UDP is scanned only when asked for, because an unfiltered UDP list is mostly system noise.
 - Resource figures come from `ps`, which reports CPU as a percentage of one core.
+- Stopping a supervised service does not stick. A launchd job with `KeepAlive`, which is what `brew services` installs, is back on the same port in about 0.1s under a new pid. DevNest now watches the port after a stop and says so instead of reporting success, but actually stopping one means going through its manager. Doing that from DevNest is phase 3, with the Homebrew integration.
 - A project is only found when the server's working directory is inside one. A process that changed directory to `/`, a server in a Docker container (whose working directory belongs to the container), and a loose script run from the home directory all correctly show no project rather than a guessed one.
 - A developer tool that ships as a GUI app and is not a recognized framework is hidden until its signature is added, for example an unrecognized server bundled inside an `.app`. The toggle reveals it, and the fix is a row in the signature table.
