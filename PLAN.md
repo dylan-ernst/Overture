@@ -1,0 +1,170 @@
+# DevNest Plan
+
+> Your entire development environment, one click away.
+
+A native macOS menu bar control center for local development. This file is the roadmap:
+architecture, data models, system integrations, and what each phase ships. Phase 1 is built;
+everything below it is the plan, not a promise about today.
+
+## Status
+
+| Phase | Theme | State |
+|---|---|---|
+| 1 | Foundation: architecture, menu bar, window, ports, processes, framework detection | Built |
+| 2 | Workspaces, persistence, service lifecycle, live logs | Planned |
+| 3 | Docker, Compose, Homebrew services, resource monitoring, health checks | Planned |
+| 4 | Notifications, shortcuts, import and export, tests, packaging, release | Planned |
+
+## Principles
+
+1. **Local and offline.** No backend, no account, no telemetry, no required API. Nothing leaves the machine.
+2. **Never root.** Every integration works with ordinary user privileges or it does not ship.
+3. **Real data only.** No placeholder rows in a production feature. A section that is not built says so.
+4. **Never fail silently.** Anything that gives up says so where the user is looking.
+5. **Cheap at rest.** One scan is two short lived child processes. Idle cost stays near zero.
+6. **Premium native feel.** System materials, SF Symbols, one motion curve, one spacing scale, light and dark.
+
+## Architecture
+
+MVVM with protocol based system integrations, so every layer can be driven by a fake in tests.
+
+```
+View (SwiftUI)
+  -> ViewModel (@MainActor @Observable, pure presentation state)
+    -> Service protocol (PortScanning, ProcessInspecting, ProcessControlling, FrameworkDetecting)
+      -> Concrete integration (lsof, ps, kill, docker, brew)
+        -> CommandRunner (one place that starts a child process)
+```
+
+- **One snapshot.** `ScanCoordinator` owns the refresh loop and the single `SystemSnapshot` every screen reads, so the dropdown and the window can never disagree.
+- **No shell anywhere.** `Command` takes an absolute executable path and an argument array. Nothing is interpolated into a shell string.
+- **Composition root.** `AppEnvironment.live()` is the only place concrete integrations are chosen.
+- **Main thread stays free.** Scanning happens in an actor, views only read the published snapshot.
+
+### Directory structure
+
+```
+DevNest/
+  App/            DevNestApp, AppEnvironment, AppSettings, ActivityLog, AppActivationController
+  Models/         ListeningPort, SystemProcess, DevService, DetectedFramework, PortConflict,
+                  SystemSnapshot, Workspace, WorkspaceService
+  Services/
+    Shell/        Command, CommandRunning, SystemCommandRunner
+    Ports/        PortScanning, LsofPortScanner, LsofFieldParser
+    Processes/    ProcessInspecting, PSProcessInspector, PSOutputParser,
+                  ProcessControlling, SignalProcessController, CriticalProcessGuard
+    Detection/    FrameworkDetecting, FrameworkDetector, FrameworkSignature
+    SystemScanner (joins ports, processes and detection into one snapshot)
+  ViewModels/     ScanCoordinator, ServiceActions, ServiceFilter, Ports/Processes/MenuBar models
+  DesignSystem/   Theme, Formatters, Components/
+  Views/
+    MenuBar/      MenuBarLabel, MenuBarContentView
+    Main/         MainWindowView, MainSection, Overview, Ports, Processes, Settings, PlannedSection
+    Shared/       ServiceRow, TerminationConfirmation
+DevNestTests/     parsing, detection, safety, scanner, persistence, live system integration
+```
+
+### Data models
+
+| Model | Purpose | Storage |
+|---|---|---|
+| `ListeningPort` | One listening socket as the scanner found it | In memory |
+| `SystemProcess` | pid, ppid, user, CPU, memory, uptime, executable, command line | In memory |
+| `DevService` | A port joined to its process and detected framework. The unit the interface shows | In memory |
+| `PortConflict` | One port number held by more than one process | In memory |
+| `SystemSnapshot` | One complete reading of the machine | In memory |
+| `Workspace` | Project name, directory, icon, tone, services | SwiftData |
+| `WorkspaceService` | Command, working directory, env keys, expected port, startup order, dependencies, health check | SwiftData |
+
+Secret environment values never go in SwiftData. The database holds the variable names, the
+Keychain holds the values.
+
+### System integrations
+
+| Integration | Mechanism | Privileges | Fallback |
+|---|---|---|---|
+| Port discovery | `lsof -nP -w +c 0 -iTCP -sTCP:LISTEN -F pcPn` | None | Partial output is kept, since lsof exits non zero when it cannot read another user's process |
+| Process info | One `ps -axww -o pid=,ppid=,user=,pcpu=,rss=,etime=,args=` per scan | None | A port with no matching process still shows the name lsof reported |
+| Termination | `kill(2)`, SIGTERM then optional SIGKILL | None | Guard refuses system processes and other users' processes before any signal |
+| Framework detection | Signature table over executable name, command line and default port | None | Shows the real process name when uncertain |
+| Docker (phase 3) | `docker` CLI, detected at the usual install paths | None | Section states Docker is not installed or not running |
+| Homebrew (phase 3) | `brew services`, both `/opt/homebrew` and `/usr/local` | None | Section states Homebrew was not found |
+
+### Design system
+
+One file of tokens, `DesignSystem/Theme.swift`, drives spacing, radii, type and motion.
+`AccentTone` keeps semantic color out of the models. Components: `StatusDot`,
+`ServiceIconTile`, `MetricLabel`, `SearchField`, `EmptyStateView`, `Card`, `StatTile`,
+`ServiceRow`, `RowIconButton`.
+
+## Phase 1: Foundation (built)
+
+- [x] Hand written Xcode project, no project generator and no third party dependency
+- [x] MVVM layering with protocol based integrations and a single composition root
+- [x] Menu bar app with no Dock icon, becoming a regular app while the window is open
+- [x] Compact dropdown: search, running services, per row actions, refresh, quit
+- [x] Main window with sidebar: Overview, Workspaces, Ports, Processes, Docker, Homebrew, Logs, Settings
+- [x] Port discovery, deduplicated so IPv4 and IPv6 on one port are one row
+- [x] Process inspection with CPU, memory, uptime, pid, command line
+- [x] Framework detection for 15 frameworks and datastores, with an honest fallback
+- [x] Port conflict detection
+- [x] Terminate with confirmation, SIGTERM first, guard against system processes
+- [x] Open localhost in the browser, copy URL, copy process details, reveal in Finder
+- [x] Settings: refresh interval, confirmation, force quit, browser scheme, appearance, menu bar count, system ports
+- [x] Activity log of what DevNest did and noticed this session
+- [x] SwiftData container and the workspace schema, proven by a round trip through a real store
+- [x] Unit tests for parsers, detection, safety and the join, plus live tests against real lsof, ps and kill
+
+## Phase 2: Workspaces
+
+The differentiating feature. A workspace is a project and the services that make it up.
+
+- [ ] Workspace list, create, edit, delete, with icon and color
+- [ ] Service editor: name, command, working directory, environment variables, expected port
+- [ ] Secret environment values in the Keychain, names only in SwiftData
+- [ ] Launch services DevNest owns, tracking pid and process group so stopping a workspace
+      never touches an unrelated process
+- [ ] Startup order and dependency graph, with cycle detection
+- [ ] Start, stop and restart a whole workspace, and each service independently
+- [ ] Live log capture per service, standard output and error separated, bounded retention
+- [ ] Logs screen: search, filter, follow, pause follow, copy, export
+- [ ] Workspace status in the dropdown and on the overview
+
+## Phase 3: Integrations
+
+- [ ] Detect Docker and whether the daemon is running, with a clear state when it is not
+- [ ] Container list: running and stopped, image, status, mapped ports
+- [ ] Start, stop, restart a container, and stream its logs
+- [ ] Compose projects: up, down, per service control
+- [ ] Container CPU and memory
+- [ ] Homebrew services on both install paths, start, stop, restart
+- [ ] Per workspace resource roll up
+- [ ] Health checks: URL or TCP probe, with a per service state
+
+## Phase 4: Polish and release
+
+- [ ] Native notifications: crash, port conflict, workspace started, health check failed, resource threshold
+- [ ] Global keyboard shortcuts
+- [ ] Workspace import and export as JSON, validated on import, with explicit approval before
+      any imported command is ever run
+- [ ] Launch at login
+- [ ] Performance pass: scan cost, idle cost, memory ceiling
+- [ ] App icon and visual polish pass
+- [ ] README with screenshots and a demo recording, CONTRIBUTING, issue templates
+- [ ] Hardened runtime, signing, notarization, GitHub Releases, Homebrew cask
+
+## Security rules
+
+- Never require root.
+- No shell interpolation. Absolute executable paths and argument arrays only.
+- Validate every imported workspace file, and require explicit approval before running an
+  imported command.
+- Secrets live in the Keychain, never in the database or in exported JSON.
+- Track process ownership so stopping a workspace cannot kill something DevNest did not start.
+- Refuse to signal system processes, processes owned by another user, and DevNest itself.
+
+## Known limits today
+
+- `lsof` without root cannot see other users' sockets. Developer servers are the user's own, so this is not a practical limit.
+- UDP is scanned only when asked for, because an unfiltered UDP list is mostly system noise.
+- Resource figures come from `ps`, which reports CPU as a percentage of one core.
