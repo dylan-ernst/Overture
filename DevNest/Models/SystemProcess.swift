@@ -9,7 +9,7 @@ struct SystemProcess: Identifiable, Hashable, Sendable {
     let cpuPercent: Double
     let residentMemoryBytes: UInt64
     let uptime: TimeInterval
-    /// Absolute path of the executable, resolved by the parser.
+    /// Absolute path of the executable, as `ps` reports `comm`.
     let executablePath: String
     /// Full command line, argv joined with spaces.
     let commandLine: String

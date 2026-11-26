@@ -53,7 +53,7 @@ final class AppSettings {
         static let forceQuitUnresponsive = "forceQuitUnresponsive"
         static let openUsingHTTPS = "openUsingHTTPS"
         static let appearance = "appearance"
-        static let showSystemPorts = "showSystemPorts"
+        static let showAllPorts = "showAllPorts"
         static let showPortCountInMenuBar = "showPortCountInMenuBar"
     }
 
@@ -79,10 +79,10 @@ final class AppSettings {
         didSet { defaults.set(appearance.rawValue, forKey: Key.appearance) }
     }
 
-    /// Developer servers are the point of DevNest, so ports owned by macOS itself are
-    /// hidden until the user asks for them.
-    var showSystemPorts: Bool {
-        didSet { defaults.set(showSystemPorts, forKey: Key.showSystemPorts) }
+    /// Development work is the point of DevNest, so macOS daemons, sync agents and other
+    /// GUI apps holding a port stay hidden until the user asks to see them.
+    var showAllPorts: Bool {
+        didSet { defaults.set(showAllPorts, forKey: Key.showAllPorts) }
     }
 
     var showPortCountInMenuBar: Bool {
@@ -97,7 +97,7 @@ final class AppSettings {
             Key.forceQuitUnresponsive: true,
             Key.openUsingHTTPS: false,
             Key.appearance: AppearancePreference.system.rawValue,
-            Key.showSystemPorts: false,
+            Key.showAllPorts: false,
             Key.showPortCountInMenuBar: true,
         ])
 
@@ -106,7 +106,7 @@ final class AppSettings {
         self.forceQuitUnresponsive = defaults.bool(forKey: Key.forceQuitUnresponsive)
         self.openUsingHTTPS = defaults.bool(forKey: Key.openUsingHTTPS)
         self.appearance = AppearancePreference(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
-        self.showSystemPorts = defaults.bool(forKey: Key.showSystemPorts)
+        self.showAllPorts = defaults.bool(forKey: Key.showAllPorts)
         self.showPortCountInMenuBar = defaults.bool(forKey: Key.showPortCountInMenuBar)
     }
 }

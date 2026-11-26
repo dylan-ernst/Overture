@@ -37,7 +37,10 @@ struct SettingsView: View {
                 .pickerStyle(.segmented)
 
                 Toggle("Show the service count in the menu bar", isOn: $settings.showPortCountInMenuBar)
-                Toggle("Show system ports", isOn: $settings.showSystemPorts)
+                Toggle("Show every listening port", isOn: $settings.showAllPorts)
+                Text("Off by default. DevNest hides macOS daemons, menu bar agents and GUI apps such as OneDrive, and shows your own toolchain, your projects and anything it recognizes as a framework.")
+                    .font(Theme.Typography.rowSubtitle)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

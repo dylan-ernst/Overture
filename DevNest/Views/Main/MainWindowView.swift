@@ -72,8 +72,8 @@ struct MainWindowView: View {
 
     private func badge(for section: MainSection) -> Int {
         switch section {
-        case .ports: environment.coordinator.snapshot.services.count
-        case .overview: environment.coordinator.snapshot.conflicts.count
+        case .ports: environment.coordinator.visibleServices.count
+        case .overview: environment.coordinator.relevantConflicts.count
         default: 0
         }
     }

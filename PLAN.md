@@ -84,7 +84,8 @@ Keychain holds the values.
 | Integration | Mechanism | Privileges | Fallback |
 |---|---|---|---|
 | Port discovery | `lsof -nP -w +c 0 -iTCP -sTCP:LISTEN -F pcPn` | None | Partial output is kept, since lsof exits non zero when it cannot read another user's process |
-| Process info | One `ps -axww -o pid=,ppid=,user=,pcpu=,rss=,etime=,args=` per scan | None | A port with no matching process still shows the name lsof reported |
+| Process info | Two `ps -axww` passes per scan, one ending in `comm` and one in `args`, merged by pid | None | A port with no matching process still shows the name lsof reported |
+| Executable path | `proc_pidpath`, only for the rows `ps` reported by bare name | None | Falls back to what `ps` printed |
 | Termination | `kill(2)`, SIGTERM then optional SIGKILL | None | Guard refuses system processes and other users' processes before any signal |
 | Framework detection | Signature table over executable name, command line and default port | None | Shows the real process name when uncertain |
 | Docker (phase 3) | `docker` CLI, detected at the usual install paths | None | Section states Docker is not installed or not running |
@@ -107,7 +108,8 @@ One file of tokens, `DesignSystem/Theme.swift`, drives spacing, radii, type and 
 - [x] Port discovery, deduplicated so IPv4 and IPv6 on one port are one row
 - [x] Process inspection with CPU, memory, uptime, pid, command line
 - [x] Framework detection for 15 frameworks and datastores, with an honest fallback
-- [x] Port conflict detection
+- [x] Relevance filter: macOS daemons, menu bar agents and GUI apps such as OneDrive and Control Center are hidden, the user's own toolchain and recognized frameworks always show, and the count of what was hidden is stated with a one click reveal
+- [x] Port conflict detection, reported only when it involves something the user can see
 - [x] Terminate with confirmation, SIGTERM first, guard against system processes
 - [x] Open localhost in the browser, copy URL, copy process details, reveal in Finder
 - [x] Settings: refresh interval, confirmation, force quit, browser scheme, appearance, menu bar count, system ports
@@ -163,8 +165,25 @@ The differentiating feature. A workspace is a project and the services that make
 - Track process ownership so stopping a workspace cannot kill something DevNest did not start.
 - Refuse to signal system processes, processes owned by another user, and DevNest itself.
 
+## How relevance is decided
+
+In order, first match wins:
+
+1. A recognized framework is always shown.
+2. A port below 1024 is hidden, since binding there needs root.
+3. A process DevNest cannot read, or one owned by another user, is hidden.
+4. An executable under `/System`, `/usr/libexec`, `/usr/sbin`, `/sbin` or `/Library/Apple` is hidden.
+5. A known background agent by name is hidden.
+6. An executable inside the user's own toolchain (`/opt/homebrew`, `/usr/local/bin`, `.nvm`, `.cargo`, `node_modules` and so on) is shown.
+7. An executable inside a `.app` bundle is hidden, because a GUI app is not a service to manage.
+8. Anything else is shown.
+
+"Show every listening port" in Settings, or the toggle on the Ports screen, turns the whole
+filter off.
+
 ## Known limits today
 
 - `lsof` without root cannot see other users' sockets. Developer servers are the user's own, so this is not a practical limit.
 - UDP is scanned only when asked for, because an unfiltered UDP list is mostly system noise.
 - Resource figures come from `ps`, which reports CPU as a percentage of one core.
+- A developer tool that ships as a GUI app and is not a recognized framework is hidden until its signature is added, for example an unrecognized server bundled inside an `.app`. The toggle reveals it, and the fix is a row in the signature table.

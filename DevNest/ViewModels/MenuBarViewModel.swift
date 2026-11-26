@@ -13,46 +13,33 @@ final class MenuBarViewModel {
 
     private let coordinator: ScanCoordinator
     private let settings: AppSettings
-    private let currentUser: String
 
-    init(coordinator: ScanCoordinator, settings: AppSettings, currentUser: String = NSUserName()) {
+    init(coordinator: ScanCoordinator, settings: AppSettings) {
         self.coordinator = coordinator
         self.settings = settings
-        self.currentUser = currentUser
     }
 
-    private var developerServices: [DevService] {
-        ServiceFilter.apply(
-            to: coordinator.snapshot.services,
-            query: query,
-            includeSystemPorts: false,
-            currentUser: currentUser,
-            sort: .port
-        )
+    private var matchingServices: [DevService] {
+        ServiceFilter.apply(to: coordinator.visibleServices, query: query, sort: .port)
     }
 
     /// Recognized frameworks first, because those are the ones being worked on.
     var services: [DevService] {
-        let all = developerServices
+        let all = matchingServices
         let recognized = all.filter { $0.framework != nil }
         let rest = all.filter { $0.framework == nil }
         return Array((recognized + rest).prefix(Self.visibleServiceLimit))
     }
 
     var hiddenServiceCount: Int {
-        max(0, developerServices.count - services.count)
+        max(0, matchingServices.count - services.count)
     }
 
     var totalServiceCount: Int {
-        ServiceFilter.apply(
-            to: coordinator.snapshot.services,
-            query: "",
-            includeSystemPorts: false,
-            currentUser: currentUser
-        ).count
+        coordinator.visibleServices.count
     }
 
-    var conflicts: [PortConflict] { coordinator.snapshot.conflicts }
+    var conflicts: [PortConflict] { coordinator.relevantConflicts }
 
     var showsCount: Bool { settings.showPortCountInMenuBar }
 

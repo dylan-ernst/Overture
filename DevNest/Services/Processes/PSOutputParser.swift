@@ -1,34 +1,30 @@
 import Foundation
 
-/// Parses `ps -axww -o pid=,ppid=,user=,pcpu=,rss=,etime=,args=`.
+/// Parses `ps` output.
 ///
-/// The six fixed columns are read positionally and everything after them is the command
-/// line, which is the only field allowed to contain spaces.
+/// Two passes rather than one, because only the last column may contain spaces. The first
+/// pass ends in `comm`, which macOS prints as the absolute executable path, and the second
+/// ends in `args`, the full command line. Merging them by pid gives both without guessing
+/// where the path stops and the arguments start.
 enum PSOutputParser {
-    static let fixedFieldCount = 6
-
-    static func parse(
-        _ output: String,
-        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
-    ) -> [Int32: SystemProcess] {
-        var processes: [Int32: SystemProcess] = [:]
-
-        for line in output.split(separator: "\n", omittingEmptySubsequences: true) {
-            guard let process = parseLine(String(line), fileExists: fileExists) else { continue }
-            processes[process.pid] = process
-        }
-
-        return processes
+    struct Row: Equatable {
+        let pid: Int32
+        let parentPID: Int32
+        let user: String
+        let cpuPercent: Double
+        let residentMemoryBytes: UInt64
+        let uptime: TimeInterval
+        let executablePath: String
     }
 
-    static func parseLine(
-        _ line: String,
-        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
-    ) -> SystemProcess? {
+    private static let fixedFieldCount = 6
+
+    /// Splits a line into the fixed leading fields and whatever remains.
+    private static func split(_ line: String, fixedFields: Int) -> (fields: [Substring], remainder: String)? {
         var fields: [Substring] = []
         var remainder = Substring(line)
 
-        while fields.count < fixedFieldCount {
+        while fields.count < fixedFields {
             remainder = remainder.drop(while: { $0 == " " || $0 == "\t" })
             guard !remainder.isEmpty else { return nil }
             let field = remainder.prefix(while: { $0 != " " && $0 != "\t" })
@@ -36,9 +32,23 @@ enum PSOutputParser {
             remainder = remainder.dropFirst(field.count)
         }
 
-        let commandLine = String(remainder.drop(while: { $0 == " " || $0 == "\t" }))
-        guard !commandLine.isEmpty else { return nil }
+        let tail = String(remainder.drop(while: { $0 == " " || $0 == "\t" }))
+        guard !tail.isEmpty else { return nil }
+        return (fields, tail)
+    }
 
+    /// `ps -axww -o pid=,ppid=,user=,pcpu=,rss=,etime=,comm=`
+    static func parseRows(_ output: String) -> [Int32: Row] {
+        var rows: [Int32: Row] = [:]
+        for line in output.split(separator: "\n", omittingEmptySubsequences: true) {
+            guard let row = parseRow(String(line)) else { continue }
+            rows[row.pid] = row
+        }
+        return rows
+    }
+
+    static func parseRow(_ line: String) -> Row? {
+        guard let (fields, executablePath) = split(line, fixedFields: fixedFieldCount) else { return nil }
         guard
             let pid = Int32(fields[0]),
             let parentPID = Int32(fields[1]),
@@ -47,16 +57,45 @@ enum PSOutputParser {
             let uptime = parseElapsedTime(String(fields[5]))
         else { return nil }
 
-        return SystemProcess(
+        return Row(
             pid: pid,
             parentPID: parentPID,
             user: String(fields[2]),
             cpuPercent: cpuPercent,
             residentMemoryBytes: residentKilobytes * 1024,
             uptime: uptime,
-            executablePath: executablePath(from: commandLine, fileExists: fileExists),
-            commandLine: commandLine
+            executablePath: executablePath
         )
+    }
+
+    /// `ps -axww -o pid=,args=`
+    static func parseCommandLines(_ output: String) -> [Int32: String] {
+        var commandLines: [Int32: String] = [:]
+        for line in output.split(separator: "\n", omittingEmptySubsequences: true) {
+            guard
+                let (fields, commandLine) = split(String(line), fixedFields: 1),
+                let pid = Int32(fields[0])
+            else { continue }
+            commandLines[pid] = commandLine
+        }
+        return commandLines
+    }
+
+    /// Joins the two passes. A process missing from either pass exited between the calls
+    /// and is dropped rather than reported with half its details.
+    static func merge(rows: [Int32: Row], commandLines: [Int32: String]) -> [Int32: SystemProcess] {
+        rows.compactMapValues { row in
+            SystemProcess(
+                pid: row.pid,
+                parentPID: row.parentPID,
+                user: row.user,
+                cpuPercent: row.cpuPercent,
+                residentMemoryBytes: row.residentMemoryBytes,
+                uptime: row.uptime,
+                executablePath: row.executablePath,
+                commandLine: commandLines[row.pid] ?? row.executablePath
+            )
+        }
     }
 
     /// `ps` elapsed time is `[[dd-]hh:]mm:ss`.
@@ -80,23 +119,5 @@ enum PSOutputParser {
         }
 
         return days * 86_400 + seconds
-    }
-
-    /// argv[0] is normally the executable path, but a path can contain spaces. Extend the
-    /// candidate one space at a time, up to a small bound, until one exists on disk.
-    static func executablePath(from commandLine: String, fileExists: (String) -> Bool) -> String {
-        let pieces = commandLine.split(separator: " ", omittingEmptySubsequences: false)
-        guard let first = pieces.first else { return commandLine }
-
-        var candidate = String(first)
-        if fileExists(candidate) { return candidate }
-
-        let maximumExtraPieces = 6
-        for piece in pieces.dropFirst().prefix(maximumExtraPieces) {
-            candidate += " " + piece
-            if fileExists(candidate) { return candidate }
-        }
-
-        return String(first)
     }
 }

@@ -53,8 +53,45 @@ final class LiveSystemIntegrationTests: XCTestCase {
         XCTAssertEqual(service.networkProtocol, .tcp)
         XCTAssertEqual(service.processName, "nc")
         XCTAssertNotNil(service.process, "ps did not report the process that lsof found")
+        XCTAssertTrue(
+            service.process?.executablePath.hasPrefix("/") == true,
+            "Every process must resolve to an absolute executable path, got \(service.process?.executablePath ?? "nothing")"
+        )
         XCTAssertEqual(service.process?.user, NSUserName())
         XCTAssertGreaterThan(snapshot.processes.count, 10, "ps returned an implausibly short list")
+    }
+
+    func testNothingVisibleIsAGUIAppOrASystemDaemon() async throws {
+        let runner = SystemCommandRunner()
+        let scanner = SystemScanner(
+            portScanner: LsofPortScanner(runner: runner),
+            processInspector: PSProcessInspector(runner: runner),
+            detector: FrameworkDetector()
+        )
+
+        let snapshot = try await scanner.scan()
+        let visible = snapshot.services.filter { ServiceFilter.isDeveloperService($0, currentUser: NSUserName()) }
+
+        for service in visible {
+            guard let path = service.process?.executablePath else {
+                XCTFail("\(service.displayName) has no readable process and should have been filtered")
+                continue
+            }
+            if service.framework != nil { continue }
+            if ServiceFilter.developerPathFragments.contains(where: { path.contains($0) }) { continue }
+            XCTAssertFalse(
+                ServiceFilter.isInsideAppBundle(path),
+                "\(service.displayName) on port \(service.port) is a GUI app and should be hidden: \(path)"
+            )
+            XCTAssertFalse(path.hasPrefix("/System/"), "\(service.displayName) is a macOS process: \(path)")
+        }
+
+        // The other direction matters just as much: a listener the user started themselves
+        // on a high port must survive the filter, the same way `python3 -m http.server` has to.
+        XCTAssertTrue(
+            visible.contains { $0.port == self.port },
+            "The filter hid a listener this user started, which is over filtering"
+        )
     }
 
     func testControllerStopsAProcessItIsAllowedToStop() async throws {

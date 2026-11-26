@@ -15,16 +15,48 @@ final class ScanCoordinator {
     private let scanner: SystemScanning
     private let settings: AppSettings
     private let activity: ActivityLog
+    private let currentUser: String
     private var loopTask: Task<Void, Never>?
     private var hasCompletedFirstScan = false
 
     /// Idle tick while automatic refresh is switched off, so turning it back on is noticed.
     private let idleTick = Duration.seconds(5)
 
-    init(scanner: SystemScanning, settings: AppSettings, activity: ActivityLog) {
+    init(
+        scanner: SystemScanning,
+        settings: AppSettings,
+        activity: ActivityLog,
+        currentUser: String = NSUserName()
+    ) {
         self.scanner = scanner
         self.settings = settings
         self.activity = activity
+        self.currentUser = currentUser
+    }
+
+    /// The user's own development work. This is what DevNest is for.
+    var developerServices: [DevService] {
+        snapshot.services.filter { ServiceFilter.isDeveloperService($0, currentUser: self.currentUser) }
+    }
+
+    /// Everything else that happens to hold a port: GUI apps, sync agents, macOS itself.
+    var backgroundServices: [DevService] {
+        snapshot.services.filter { !ServiceFilter.isDeveloperService($0, currentUser: self.currentUser) }
+    }
+
+    /// What the interface shows, which is the developer list unless the user asked for all of it.
+    var visibleServices: [DevService] {
+        settings.showAllPorts ? snapshot.services : developerServices
+    }
+
+    /// A conflict is only worth reporting when it involves something the user can see. A
+    /// clash between two background agents is not their problem, but Control Center sitting
+    /// on port 5000 in front of a Flask server very much is.
+    var relevantConflicts: [PortConflict] {
+        let visibleIDs = Set(visibleServices.map(\.id))
+        return snapshot.conflicts.filter { conflict in
+            conflict.services.contains { visibleIDs.contains($0.id) }
+        }
     }
 
     func start() {
@@ -72,7 +104,7 @@ final class ScanCoordinator {
     private func recordChanges(from old: SystemSnapshot, to new: SystemSnapshot) {
         guard hasCompletedFirstScan else {
             hasCompletedFirstScan = true
-            activity.record(.info, "Found \(new.services.count) listening ports.")
+            activity.record(.info, "Found \(developerServices.count) development services.")
             for conflict in new.conflicts {
                 activity.record(.warning, "Port \(conflict.port) is held by \(conflict.summary).")
             }
@@ -81,12 +113,15 @@ final class ScanCoordinator {
 
         let oldIDs = Set(old.services.map(\.id))
         let newIDs = Set(new.services.map(\.id))
+        let isRelevant: (DevService) -> Bool = { [currentUser] service in
+            self.settings.showAllPorts || ServiceFilter.isDeveloperService(service, currentUser: currentUser)
+        }
 
-        for service in new.services where !oldIDs.contains(service.id) {
+        for service in new.services where !oldIDs.contains(service.id) && isRelevant(service) {
             activity.record(.success, "\(service.displayName) started listening on port \(service.port).")
         }
 
-        for service in old.services where !newIDs.contains(service.id) {
+        for service in old.services where !newIDs.contains(service.id) && isRelevant(service) {
             activity.record(.info, "\(service.displayName) on port \(service.port) stopped listening.")
         }
 

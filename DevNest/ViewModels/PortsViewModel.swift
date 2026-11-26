@@ -9,28 +9,21 @@ final class PortsViewModel {
     var ascending = true
 
     private let coordinator: ScanCoordinator
-    private let settings: AppSettings
-    private let currentUser: String
 
-    init(coordinator: ScanCoordinator, settings: AppSettings, currentUser: String = NSUserName()) {
+    init(coordinator: ScanCoordinator) {
         self.coordinator = coordinator
-        self.settings = settings
-        self.currentUser = currentUser
     }
 
     var services: [DevService] {
-        ServiceFilter.apply(
-            to: coordinator.snapshot.services,
-            query: query,
-            includeSystemPorts: settings.showSystemPorts,
-            currentUser: currentUser,
-            sort: sort,
-            ascending: ascending
-        )
+        ServiceFilter.apply(to: coordinator.visibleServices, query: query, sort: sort, ascending: ascending)
+    }
+
+    var hiddenBackgroundCount: Int {
+        coordinator.backgroundServices.count
     }
 
     var conflictedPorts: Set<Int> {
-        Set(coordinator.snapshot.conflicts.map(\.port))
+        Set(coordinator.relevantConflicts.map(\.port))
     }
 
     var isEmptyBecauseOfSearch: Bool {

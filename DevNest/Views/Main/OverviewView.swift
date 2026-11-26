@@ -4,13 +4,15 @@ struct OverviewView: View {
     let environment: AppEnvironment
     @Binding var selection: MainSection
 
-    private var snapshot: SystemSnapshot { environment.coordinator.snapshot }
+    private var coordinator: ScanCoordinator { environment.coordinator }
+    private var services: [DevService] { coordinator.visibleServices }
+    private var conflicts: [PortConflict] { coordinator.relevantConflicts }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.large) {
                 tiles
-                if !snapshot.conflicts.isEmpty { conflictsCard }
+                if !conflicts.isEmpty { conflictsCard }
                 runningCard
                 activityCard
             }
@@ -22,25 +24,25 @@ struct OverviewView: View {
     private var tiles: some View {
         HStack(spacing: Theme.Spacing.medium) {
             StatTile(
-                value: "\(snapshot.services.count)",
-                caption: snapshot.services.count == 1 ? "listening port" : "listening ports",
+                value: "\(services.count)",
+                caption: services.count == 1 ? "development service" : "development services",
                 symbolName: "point.3.connected.trianglepath.dotted",
                 tone: .blue
             )
             StatTile(
-                value: "\(snapshot.recognizedServices.count)",
-                caption: "recognized services",
+                value: "\(services.filter { $0.framework != nil }.count)",
+                caption: "recognized frameworks",
                 symbolName: "sparkle.magnifyingglass",
                 tone: .purple
             )
             StatTile(
-                value: Format.cpu(snapshot.totalCPUPercent),
+                value: Format.cpu(totalCPU),
                 caption: "CPU across services",
                 symbolName: "cpu",
-                tone: snapshot.totalCPUPercent > 100 ? .orange : .green
+                tone: totalCPU > 100 ? .orange : .green
             )
             StatTile(
-                value: Format.memory(snapshot.totalMemoryBytes),
+                value: Format.memory(totalMemory),
                 caption: "memory across services",
                 symbolName: "memorychip",
                 tone: .teal
@@ -48,10 +50,14 @@ struct OverviewView: View {
         }
     }
 
+    private var totalCPU: Double { services.reduce(0) { $0 + $1.cpuPercent } }
+
+    private var totalMemory: UInt64 { services.reduce(0) { $0 + $1.residentMemoryBytes } }
+
     private var conflictsCard: some View {
         Card(title: "Port conflicts", systemImage: "exclamationmark.triangle.fill") {
             VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-                ForEach(snapshot.conflicts) { conflict in
+                ForEach(conflicts) { conflict in
                     HStack(spacing: Theme.Spacing.small) {
                         StatusDot(tone: .orange)
                         Text("Port \(conflict.port)")
@@ -71,7 +77,7 @@ struct OverviewView: View {
 
     private var runningCard: some View {
         Card(title: "Running now", systemImage: "bolt.fill") {
-            if snapshot.services.isEmpty {
+            if services.isEmpty {
                 Text("No development server is listening. Start one and it appears here within a refresh.")
                     .font(Theme.Typography.rowSubtitle)
                     .foregroundStyle(.secondary)
@@ -80,15 +86,15 @@ struct OverviewView: View {
                     ForEach(topServices) { service in
                         ServiceRow(
                             service: service,
-                            isConflicted: snapshot.conflicts.contains { $0.port == service.port },
+                            isConflicted: conflicts.contains { $0.port == service.port },
                             style: .full,
                             actions: environment.actions
                         )
                     }
                 }
 
-                if snapshot.services.count > topServices.count {
-                    Button("See all \(snapshot.services.count) ports") { selection = .ports }
+                if services.count > topServices.count {
+                    Button("See all \(services.count) services") { selection = .ports }
                         .buttonStyle(.link)
                         .font(Theme.Typography.rowSubtitle)
                         .padding(.top, Theme.Spacing.tight)
@@ -98,8 +104,8 @@ struct OverviewView: View {
     }
 
     private var topServices: [DevService] {
-        let recognized = snapshot.services.filter { $0.framework != nil }
-        let rest = snapshot.services.filter { $0.framework == nil }
+        let recognized = services.filter { $0.framework != nil }
+        let rest = services.filter { $0.framework == nil }
         return Array((recognized + rest).prefix(5))
     }
 

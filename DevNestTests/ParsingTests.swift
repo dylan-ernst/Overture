@@ -42,30 +42,65 @@ final class LsofFieldParserTests: XCTestCase {
 }
 
 final class PSOutputParserTests: XCTestCase {
-    func testParsesAFullLine() {
-        let line = "  4821   1 dylan  12.5  204800    01:02:03 /usr/local/bin/node /Users/dylan/app/server.js --port 3000"
+    func testParsesTheDetailPass() {
+        let line = "  4821   1 dylan  12.5  204800    01:02:03 /Users/dylan/.nvm/versions/node/v20.19.0/bin/node"
 
-        let process = PSOutputParser.parseLine(line, fileExists: { $0 == "/usr/local/bin/node" })
+        let row = PSOutputParser.parseRow(line)
 
-        XCTAssertEqual(process?.pid, 4821)
-        XCTAssertEqual(process?.parentPID, 1)
-        XCTAssertEqual(process?.user, "dylan")
-        XCTAssertEqual(process?.cpuPercent, 12.5)
-        XCTAssertEqual(process?.residentMemoryBytes, 204_800 * 1024)
-        XCTAssertEqual(process?.uptime, 3723)
-        XCTAssertEqual(process?.executablePath, "/usr/local/bin/node")
-        XCTAssertEqual(process?.name, "node")
-        XCTAssertEqual(process?.argumentsOnly, "/Users/dylan/app/server.js --port 3000")
+        XCTAssertEqual(row?.pid, 4821)
+        XCTAssertEqual(row?.parentPID, 1)
+        XCTAssertEqual(row?.user, "dylan")
+        XCTAssertEqual(row?.cpuPercent, 12.5)
+        XCTAssertEqual(row?.residentMemoryBytes, 204_800 * 1024)
+        XCTAssertEqual(row?.uptime, 3723)
+        XCTAssertEqual(row?.executablePath, "/Users/dylan/.nvm/versions/node/v20.19.0/bin/node")
     }
 
-    func testResolvesAnExecutablePathContainingSpaces() {
-        let line = "  900   1 dylan  0.0  1024    00:10 /Applications/My Dev Tool.app/Contents/MacOS/tool serve"
-        let realPath = "/Applications/My Dev Tool.app/Contents/MacOS/tool"
+    func testAnExecutablePathContainingSpacesSurvives() {
+        let line = "  900   1 dylan  0.0  1024    00:10 /Applications/OneDrive.app/Contents/MacOS/OneDrive Sync Service"
+        XCTAssertEqual(
+            PSOutputParser.parseRow(line)?.executablePath,
+            "/Applications/OneDrive.app/Contents/MacOS/OneDrive Sync Service"
+        )
+    }
 
-        let process = PSOutputParser.parseLine(line, fileExists: { $0 == realPath })
+    func testMergeJoinsTheTwoPasses() {
+        let rows = PSOutputParser.parseRows("  4821   1 dylan  1.0  1024    00:30 /opt/homebrew/bin/node")
+        let commandLines = PSOutputParser.parseCommandLines("  4821 node /Users/dylan/app/node_modules/.bin/vite")
 
-        XCTAssertEqual(process?.executablePath, realPath)
-        XCTAssertEqual(process?.argumentsOnly, "serve")
+        let processes = PSOutputParser.merge(rows: rows, commandLines: commandLines)
+        let process = processes[4821]
+
+        XCTAssertEqual(process?.executablePath, "/opt/homebrew/bin/node", "comm is the real path, not argv zero")
+        XCTAssertEqual(process?.commandLine, "node /Users/dylan/app/node_modules/.bin/vite")
+        XCTAssertEqual(process?.name, "node")
+    }
+
+    func testAProcessMissingItsCommandLineFallsBackToItsPath() {
+        let rows = PSOutputParser.parseRows("  77   1 dylan  0.0  512    00:01 /usr/bin/whatever")
+        let processes = PSOutputParser.merge(rows: rows, commandLines: [:])
+        XCTAssertEqual(processes[77]?.commandLine, "/usr/bin/whatever")
+    }
+
+    func testTheResolverOnlyFillsInNonAbsolutePaths() async throws {
+        struct StubRunner: CommandRunning {
+            func run(_ command: Command) async throws -> CommandResult {
+                let isDetailPass = command.arguments.contains { $0.contains("comm=") }
+                let output = isDetailPass
+                    ? "  10   1 dylan  0.0  1024    00:30 node\n  11   1 dylan  0.0  1024    00:30 /opt/homebrew/bin/postgres"
+                    : "  10 node server.js\n  11 /opt/homebrew/bin/postgres -D /data"
+                return CommandResult(exitCode: 0, standardOutput: output, standardError: "")
+            }
+        }
+        struct StubResolver: ProcessPathResolving {
+            func path(for pid: Int32) -> String? { "/resolved/by/libproc/\(pid)" }
+        }
+
+        let processes = try await PSProcessInspector(runner: StubRunner(), pathResolver: StubResolver())
+            .runningProcesses()
+
+        XCTAssertEqual(processes[10]?.executablePath, "/resolved/by/libproc/10", "A bare name must be resolved")
+        XCTAssertEqual(processes[11]?.executablePath, "/opt/homebrew/bin/postgres", "An absolute path is left alone")
     }
 
     func testElapsedTimeFormats() {
@@ -77,7 +112,8 @@ final class PSOutputParserTests: XCTestCase {
     }
 
     func testMalformedLinesAreDropped() {
-        XCTAssertNil(PSOutputParser.parseLine("", fileExists: { _ in false }))
-        XCTAssertNil(PSOutputParser.parseLine("1 2 3", fileExists: { _ in false }))
+        XCTAssertNil(PSOutputParser.parseRow(""))
+        XCTAssertNil(PSOutputParser.parseRow("1 2 3"))
+        XCTAssertTrue(PSOutputParser.parseCommandLines("notapid something").isEmpty)
     }
 }

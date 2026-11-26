@@ -17,7 +17,7 @@ final class ProcessesViewModel {
 
     var processes: [SystemProcess] {
         let snapshot = coordinator.snapshot
-        let listeningPIDs = Set(snapshot.services.map(\.pid))
+        let listeningPIDs = Set(coordinator.visibleServices.map(\.pid))
         let trimmed = query.trimmingCharacters(in: .whitespaces).lowercased()
 
         return snapshot.processes

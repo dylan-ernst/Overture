@@ -7,12 +7,7 @@ struct PortsView: View {
 
     init(environment: AppEnvironment) {
         self.environment = environment
-        _viewModel = State(
-            initialValue: PortsViewModel(
-                coordinator: environment.coordinator,
-                settings: environment.settings
-            )
-        )
+        _viewModel = State(initialValue: PortsViewModel(coordinator: environment.coordinator))
     }
 
     var body: some View {
@@ -30,14 +25,14 @@ struct PortsView: View {
 
             Spacer()
 
-            Toggle("System ports", isOn: Binding(
-                get: { environment.settings.showSystemPorts },
-                set: { environment.settings.showSystemPorts = $0 }
+            Toggle("Everything", isOn: Binding(
+                get: { environment.settings.showAllPorts },
+                set: { environment.settings.showAllPorts = $0 }
             ))
             .toggleStyle(.switch)
             .controlSize(.mini)
             .font(Theme.Typography.rowSubtitle)
-            .help("Include ports below 1024 and processes owned by macOS")
+            .help("Also show macOS daemons, sync agents and other apps that hold a port")
 
             Picker("Sort", selection: $viewModel.sort) {
                 ForEach(ServiceSortOption.allCases) { option in
@@ -92,6 +87,27 @@ struct PortsView: View {
                 }
                 .padding(Theme.Spacing.medium)
             }
+            .safeAreaInset(edge: .bottom) { hiddenFooter }
+        }
+    }
+
+    /// Filtering is never silent: say what was held back and offer it in one click.
+    @ViewBuilder
+    private var hiddenFooter: some View {
+        if !environment.settings.showAllPorts, viewModel.hiddenBackgroundCount > 0 {
+            HStack(spacing: Theme.Spacing.tight) {
+                Image(systemName: "eye.slash")
+                    .font(.system(size: 9))
+                Text("\(viewModel.hiddenBackgroundCount) background \(viewModel.hiddenBackgroundCount == 1 ? "port" : "ports") hidden")
+                Button("Show") { environment.settings.showAllPorts = true }
+                    .buttonStyle(.link)
+                Spacer()
+            }
+            .font(Theme.Typography.rowSubtitle)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, Theme.Spacing.medium)
+            .padding(.vertical, Theme.Spacing.small)
+            .background(.bar)
         }
     }
 }
