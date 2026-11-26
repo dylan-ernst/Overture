@@ -11,13 +11,20 @@ struct DevService: Identifiable, Hashable, Sendable {
     let fallbackProcessName: String
     let process: SystemProcess?
     let framework: DetectedFramework?
+    /// The project this service was started from, when its working directory is inside one.
+    let project: ProjectLocation?
 
     var id: String { "\(networkProtocol.rawValue):\(port):\(pid)" }
 
     var processName: String { process?.name ?? fallbackProcessName }
 
-    /// Framework name when we are confident, otherwise the real process name.
-    var displayName: String { framework?.displayName ?? processName }
+    /// The project name when we know it, because that is what the developer calls this
+    /// server. Falls back to the framework, then to the real process name.
+    var displayName: String { project?.displayName ?? framework?.displayName ?? processName }
+
+    /// Framework name when we are confident, otherwise the real process name. Shown
+    /// alongside `displayName` so naming the project does not hide what is running.
+    var technologyName: String { framework?.displayName ?? processName }
 
     var symbolName: String { framework?.symbolName ?? "terminal.fill" }
 
@@ -40,8 +47,12 @@ struct DevService: Identifiable, Hashable, Sendable {
 
     /// Text the search field matches against.
     var searchHaystack: String {
-        [displayName, processName, String(port), String(pid), process?.commandLine ?? ""]
-            .joined(separator: " ")
-            .lowercased()
+        [
+            displayName, technologyName, processName,
+            String(port), String(pid),
+            project?.root ?? "", process?.commandLine ?? "",
+        ]
+        .joined(separator: " ")
+        .lowercased()
     }
 }

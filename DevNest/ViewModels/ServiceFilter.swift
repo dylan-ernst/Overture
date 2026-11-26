@@ -49,8 +49,9 @@ enum ServiceFilter {
 
     /// Decides whether a listening port is part of the user's development work.
     ///
-    /// The order matters: a recognized framework always wins, and the user's own toolchain
-    /// beats the app bundle rule, so a Homebrew service inside a bundle path still shows.
+    /// The order matters: a recognized framework always wins, then a resolved project, then
+    /// the user's own toolchain, so a service whose binary lives inside a bundle path still
+    /// shows when there is other evidence that it is development work.
     static func isDeveloperService(_ service: DevService, currentUser: String) -> Bool {
         if service.framework != nil { return true }
 
@@ -67,6 +68,15 @@ enum ServiceFilter {
             return false
         }
         if backgroundProcessNames.contains(process.name) { return false }
+
+        // A server running inside one of the user's own projects is development work no
+        // matter where its binary lives, and this is a stronger signal than the executable
+        // path. It is what rescues the system python3, whose real executable is
+        // `/Library/Developer/CommandLineTools/.../Python.app/Contents/MacOS/Python`:
+        // the app bundle rule below would otherwise hide every `python -m http.server`,
+        // Flask and Django server started with it.
+        if service.project != nil { return true }
+
         if developerPathFragments.contains(where: { path.contains($0) }) { return true }
         if isInsideAppBundle(path) { return false }
 

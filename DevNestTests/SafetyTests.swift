@@ -50,7 +50,8 @@ final class ServiceFilterTests: XCTestCase {
         framework: DetectedFramework? = nil,
         user: String = "dylan",
         path: String = "/usr/local/bin/node",
-        name: String? = nil
+        name: String? = nil,
+        project: ProjectLocation? = nil
     ) -> DevService {
         DevService(
             port: port,
@@ -68,7 +69,8 @@ final class ServiceFilterTests: XCTestCase {
                 executablePath: path,
                 commandLine: path
             ),
-            framework: framework
+            framework: framework,
+            project: project
         )
     }
 
@@ -132,6 +134,53 @@ final class ServiceFilterTests: XCTestCase {
         XCTAssertFalse(isShown(service(port: 8000, user: "root")))
     }
 
+    /// The bug this rule fixes: macOS's own python3 really lives inside `Python.app`, so
+    /// the app bundle rule hid every `python -m http.server`, Flask and Django server
+    /// started with it. A resolved project is the evidence that outranks the path.
+    func testSystemPythonInsideAnAppBundleShowsWhenItIsInAProject() {
+        let systemPython = "/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python"
+
+        XCTAssertFalse(
+            isShown(service(port: 8000, path: systemPython, name: "Python")),
+            "Without a project there is nothing to distinguish it from a GUI app"
+        )
+
+        let inProject = service(
+            port: 8000,
+            path: systemPython,
+            name: "Python",
+            project: ProjectLocation(
+                root: "/Users/dylan/Sites/flask-app",
+                workingDirectory: "/Users/dylan/Sites/flask-app",
+                marker: "requirements.txt"
+            )
+        )
+        XCTAssertTrue(isShown(inProject), "A server inside the user's own project is development work")
+        XCTAssertEqual(inProject.displayName, "Flask App")
+    }
+
+    /// A project must never override the safety rules above it.
+    func testAProjectDoesNotOverrideUserOrSystemPathRules() {
+        let project = ProjectLocation(
+            root: "/Users/dylan/Sites/thing",
+            workingDirectory: "/Users/dylan/Sites/thing",
+            marker: ".git"
+        )
+
+        XCTAssertFalse(
+            isShown(service(port: 8000, user: "root", project: project)),
+            "Another user's process stays hidden even with a project"
+        )
+        XCTAssertFalse(
+            isShown(service(port: 8000, path: "/usr/libexec/something", project: project)),
+            "A macOS path stays hidden even with a project"
+        )
+        XCTAssertFalse(
+            isShown(service(port: 80, project: project)),
+            "A privileged port stays hidden even with a project"
+        )
+    }
+
     func testAPortWithNoReadableProcessIsHidden() {
         let unreadable = DevService(
             port: 9000,
@@ -140,7 +189,8 @@ final class ServiceFilterTests: XCTestCase {
             pid: 5,
             fallbackProcessName: "mystery",
             process: nil,
-            framework: nil
+            framework: nil,
+            project: nil
         )
         XCTAssertFalse(isShown(unreadable))
     }

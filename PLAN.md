@@ -86,6 +86,7 @@ Keychain holds the values.
 | Port discovery | `lsof -nP -w +c 0 -iTCP -sTCP:LISTEN -F pcPn` | None | Partial output is kept, since lsof exits non zero when it cannot read another user's process |
 | Process info | Two `ps -axww` passes per scan, one ending in `comm` and one in `args`, merged by pid | None | A port with no matching process still shows the name lsof reported |
 | Executable path | `proc_pidpath`, only for the rows `ps` reported by bare name | None | Falls back to what `ps` printed |
+| Project lookup | `lsof -a -w -p <listener pids> -d cwd -F pfn`, one call per scan, then a bounded climb to the nearest project marker | None | The row keeps its framework or process name and shows no path |
 | Termination | `kill(2)`, SIGTERM then optional SIGKILL | None | Guard refuses system processes and other users' processes before any signal |
 | Framework detection | Signature table over executable name, command line and default port | None | Shows the real process name when uncertain |
 | Docker (phase 3) | `docker` CLI, detected at the usual install paths | None | Section states Docker is not installed or not running |
@@ -108,6 +109,7 @@ One file of tokens, `DesignSystem/Theme.swift`, drives spacing, radii, type and 
 - [x] Port discovery, deduplicated so IPv4 and IPv6 on one port are one row
 - [x] Process inspection with CPU, memory, uptime, pid, command line
 - [x] Framework detection for 15 frameworks and datastores, with an honest fallback
+- [x] Project identification: each service is named after the project folder it was started from, with the path on the row, resolved from the process working directory and a bounded climb to the nearest project marker
 - [x] Relevance filter: macOS daemons, menu bar agents and GUI apps such as OneDrive and Control Center are hidden, the user's own toolchain and recognized frameworks always show, and the count of what was hidden is stated with a one click reveal
 - [x] Port conflict detection, reported only when it involves something the user can see
 - [x] Terminate with confirmation, SIGTERM first, guard against system processes
@@ -174,9 +176,15 @@ In order, first match wins:
 3. A process DevNest cannot read, or one owned by another user, is hidden.
 4. An executable under `/System`, `/usr/libexec`, `/usr/sbin`, `/sbin` or `/Library/Apple` is hidden.
 5. A known background agent by name is hidden.
-6. An executable inside the user's own toolchain (`/opt/homebrew`, `/usr/local/bin`, `.nvm`, `.cargo`, `node_modules` and so on) is shown.
-7. An executable inside a `.app` bundle is hidden, because a GUI app is not a service to manage.
-8. Anything else is shown.
+6. A service whose working directory resolves to one of the user's own projects is shown.
+7. An executable inside the user's own toolchain (`/opt/homebrew`, `/usr/local/bin`, `.nvm`, `.cargo`, `node_modules` and so on) is shown.
+8. An executable inside a `.app` bundle is hidden, because a GUI app is not a service to manage.
+9. Anything else is shown.
+
+Rule 6 sits above rule 8 on purpose. macOS's own `python3` really lives at
+`/Library/Developer/CommandLineTools/.../Python.app/Contents/MacOS/Python`, so rule 8 alone
+hid every `python -m http.server`, Flask and Django server started with it. Where a server
+is running is stronger evidence than where its binary was installed.
 
 "Show every listening port" in Settings, or the toggle on the Ports screen, turns the whole
 filter off.
@@ -186,4 +194,5 @@ filter off.
 - `lsof` without root cannot see other users' sockets. Developer servers are the user's own, so this is not a practical limit.
 - UDP is scanned only when asked for, because an unfiltered UDP list is mostly system noise.
 - Resource figures come from `ps`, which reports CPU as a percentage of one core.
+- A project is only found when the server's working directory is inside one. A process that changed directory to `/`, a server in a Docker container (whose working directory belongs to the container), and a loose script run from the home directory all correctly show no project rather than a guessed one.
 - A developer tool that ships as a GUI app and is not a recognized framework is hidden until its signature is added, for example an unrecognized server bundled inside an `.app`. The toggle reveals it, and the fix is a row in the signature table.

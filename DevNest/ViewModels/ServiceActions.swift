@@ -38,6 +38,14 @@ final class ServiceActions {
         activity.record(.info, "Copied \(description).")
     }
 
+    /// Opens the project folder the service was started from. Separate from revealing the
+    /// executable, which for a node server points into a toolchain directory nobody wants.
+    func openProjectFolder(_ service: DevService) {
+        guard let root = service.project?.root else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: root)])
+        activity.record(.info, "Opened \(root) in Finder.")
+    }
+
     func revealInFinder(_ service: DevService) {
         guard let path = service.process?.executablePath, !path.isEmpty else { return }
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])

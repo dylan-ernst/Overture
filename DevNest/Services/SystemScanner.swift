@@ -1,18 +1,30 @@
 import Foundation
 
-/// Joins the three system integrations into one reading of the machine.
+/// Joins the system integrations into one reading of the machine.
 ///
-/// Ports and processes are read concurrently because neither depends on the other, and the
-/// join happens in memory, so a refresh costs two short-lived child processes in total.
+/// Ports and processes are read concurrently because neither depends on the other. Working
+/// directories are read afterwards, because that call needs the listener pids the port scan
+/// found. A refresh therefore costs three short-lived child processes, and the joining and
+/// project resolution happen in memory.
 actor SystemScanner: SystemScanning {
     private let portScanner: PortScanning
     private let processInspector: ProcessInspecting
     private let detector: FrameworkDetecting
+    private let directoryReader: WorkingDirectoryReading
+    private let projectResolver: ProjectResolving
 
-    init(portScanner: PortScanning, processInspector: ProcessInspecting, detector: FrameworkDetecting) {
+    init(
+        portScanner: PortScanning,
+        processInspector: ProcessInspecting,
+        detector: FrameworkDetecting,
+        directoryReader: WorkingDirectoryReading,
+        projectResolver: ProjectResolving
+    ) {
         self.portScanner = portScanner
         self.processInspector = processInspector
         self.detector = detector
+        self.directoryReader = directoryReader
+        self.projectResolver = projectResolver
     }
 
     func scan() async throws -> SystemSnapshot {
@@ -22,7 +34,18 @@ actor SystemScanner: SystemScanning {
         let ports = try await portsTask
         let processes = try await processesTask
 
-        let services = Self.makeServices(ports: ports, processes: processes, detector: detector)
+        // Only listeners need a working directory, so this asks about a handful of pids
+        // rather than every process on the machine. A failure here costs the project
+        // names and nothing else, so it must not fail the whole scan.
+        let directories = (try? await directoryReader.workingDirectories(for: ports.map(\.pid))) ?? [:]
+
+        let services = Self.makeServices(
+            ports: ports,
+            processes: processes,
+            detector: detector,
+            workingDirectories: directories,
+            projectResolver: projectResolver
+        )
 
         return SystemSnapshot(
             services: services,
@@ -36,7 +59,9 @@ actor SystemScanner: SystemScanning {
     static func makeServices(
         ports: [ListeningPort],
         processes: [Int32: SystemProcess],
-        detector: FrameworkDetecting
+        detector: FrameworkDetecting,
+        workingDirectories: [Int32: String] = [:],
+        projectResolver: ProjectResolving? = nil
     ) -> [DevService] {
         var grouped: [String: [ListeningPort]] = [:]
         var order: [String] = []
@@ -47,9 +72,22 @@ actor SystemScanner: SystemScanning {
             grouped[key, default: []].append(port)
         }
 
+        // One resolve per pid, cached, because a project with several listeners would
+        // otherwise walk the same directory tree once per row.
+        var projectsByPID: [Int32: ProjectLocation?] = [:]
+
         let services: [DevService] = order.compactMap { key in
             guard let group = grouped[key], let first = group.first else { return nil }
             let process = processes[first.pid]
+
+            let project: ProjectLocation?
+            if let cached = projectsByPID[first.pid] {
+                project = cached
+            } else {
+                let directory = workingDirectories[first.pid]
+                project = directory.flatMap { projectResolver?.resolve(workingDirectory: $0) }
+                projectsByPID[first.pid] = project
+            }
 
             return DevService(
                 port: first.port,
@@ -58,7 +96,8 @@ actor SystemScanner: SystemScanning {
                 pid: first.pid,
                 fallbackProcessName: first.processName,
                 process: process,
-                framework: detector.detect(process: process, port: first)
+                framework: detector.detect(process: process, port: first),
+                project: project
             )
         }
 

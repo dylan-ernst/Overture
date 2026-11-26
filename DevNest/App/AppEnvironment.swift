@@ -42,7 +42,9 @@ final class AppEnvironment {
         let scanner = SystemScanner(
             portScanner: LsofPortScanner(runner: runner),
             processInspector: PSProcessInspector(runner: runner),
-            detector: FrameworkDetector()
+            detector: FrameworkDetector(),
+            directoryReader: LsofWorkingDirectoryReader(runner: runner),
+            projectResolver: ProjectResolver()
         )
 
         let coordinator = ScanCoordinator(scanner: scanner, settings: settings, activity: activity)

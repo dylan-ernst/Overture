@@ -35,6 +35,7 @@ enum Theme {
         static let sectionTitle = Font.system(size: 11, weight: .semibold)
         static let cardValue = Font.system(size: 26, weight: .semibold, design: .rounded)
         static let cardCaption = Font.system(size: 11, weight: .regular)
+        static let tag = Font.system(size: 9, weight: .semibold)
     }
 
     enum Motion {

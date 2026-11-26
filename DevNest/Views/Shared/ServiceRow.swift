@@ -27,6 +27,12 @@ struct ServiceRow: View {
                         .font(Theme.Typography.rowTitle)
                         .lineLimit(1)
 
+                    // Naming the row after the project must not hide what is running,
+                    // so the framework moves to a tag rather than disappearing.
+                    if service.project != nil {
+                        TechnologyTag(name: service.technologyName, tone: service.tone)
+                    }
+
                     if isConflicted {
                         Label("conflict", systemImage: "exclamationmark.triangle.fill")
                             .labelStyle(.iconOnly)
@@ -70,11 +76,32 @@ struct ServiceRow: View {
         }
         .contextMenu { contextMenu }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(service.displayName) on port \(service.port)")
+        .accessibilityLabel(accessibilityDescription)
     }
 
+    private var accessibilityDescription: String {
+        guard let project = service.project else {
+            return "\(service.displayName) on port \(service.port)"
+        }
+        return "\(service.displayName), \(service.technologyName), on port \(service.port), at \(project.abbreviatedRoot)"
+    }
+
+    /// The project path is the most useful thing on the row once there is one, so it leads
+    /// and the process identity follows. Without a project this is unchanged.
     private var subtitle: String {
-        var parts = ["Port \(service.port)", service.processName, "PID \(service.pid)"]
+        var parts = ["Port \(service.port)"]
+
+        if let project = service.project {
+            parts.append(project.abbreviatedRoot)
+            if let subfolder = project.subfolderPath {
+                parts.append("serving \(subfolder)")
+            }
+        } else {
+            parts.append(service.processName)
+        }
+
+        parts.append("PID \(service.pid)")
+
         if style == .full {
             parts.append(Format.addressList(service.addresses))
         }
@@ -94,6 +121,12 @@ struct ServiceRow: View {
                 copyURL()
             }
 
+            if service.project != nil {
+                RowIconButton(symbolName: "folder", help: "Open project folder") {
+                    actions.openProjectFolder(service)
+                }
+            }
+
             RowIconButton(symbolName: "stop.circle", help: "Stop this service", tone: .red) {
                 Task { await actions.requestTermination(of: service) }
             }
@@ -106,6 +139,12 @@ struct ServiceRow: View {
             Button("Open in Browser") { actions.openInBrowser(service) }
         }
         Button("Copy localhost URL") { copyURL() }
+        if let project = service.project {
+            Button("Open Project Folder") { actions.openProjectFolder(service) }
+            Button("Copy Project Path") {
+                actions.copy(project.root, describedAs: "project path")
+            }
+        }
         Button("Copy Process Details") {
             actions.copy(processDetails, describedAs: "process details")
         }
@@ -127,6 +166,7 @@ struct ServiceRow: View {
         """
         \(service.displayName)
         Port: \(service.port) (\(service.networkProtocol.displayName))
+        Project: \(service.project?.root ?? "not detected")
         Addresses: \(Format.addressList(service.addresses))
         Process: \(service.processName)
         PID: \(service.pid)
