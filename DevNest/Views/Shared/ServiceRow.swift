@@ -50,14 +50,16 @@ struct ServiceRow: View {
 
             Spacer(minLength: Theme.Spacing.small)
 
+            // The metrics stay put on hover. They and the buttons are siblings here, and a
+            // view at opacity 0 still occupies its space, so the buttons' room is reserved
+            // either way: hiding the metrics frees nothing and only costs the reader the
+            // numbers they hovered the row to act on.
             if style == .full {
                 HStack(spacing: Theme.Spacing.medium) {
                     MetricLabel(symbolName: "cpu", value: Format.cpu(service.cpuPercent), help: "CPU usage")
                     MetricLabel(symbolName: "memorychip", value: Format.memory(service.residentMemoryBytes), help: "Memory")
                     MetricLabel(symbolName: "clock", value: Format.uptime(service.uptime), help: "Uptime")
                 }
-                .opacity(isHovering ? 0 : 1)
-                .animation(Theme.Motion.standard, value: isHovering)
             }
 
             actionButtons
