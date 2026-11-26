@@ -92,21 +92,61 @@ final class AppSettings {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: [
-            Key.refreshInterval: RefreshInterval.normal.rawValue,
-            Key.confirmBeforeTerminating: true,
-            Key.forceQuitUnresponsive: true,
-            Key.openUsingHTTPS: false,
-            Key.appearance: AppearancePreference.system.rawValue,
-            Key.showAllPorts: false,
-            Key.showPortCountInMenuBar: true,
+            Key.refreshInterval: Default.refreshInterval.rawValue,
+            Key.confirmBeforeTerminating: Default.confirmBeforeTerminating,
+            Key.forceQuitUnresponsive: Default.forceQuitUnresponsive,
+            Key.openUsingHTTPS: Default.openUsingHTTPS,
+            Key.appearance: Default.appearance.rawValue,
+            Key.showAllPorts: Default.showAllPorts,
+            Key.showPortCountInMenuBar: Default.showPortCountInMenuBar,
         ])
 
-        self.refreshInterval = RefreshInterval(rawValue: defaults.integer(forKey: Key.refreshInterval)) ?? .normal
+        self.refreshInterval = RefreshInterval(rawValue: defaults.integer(forKey: Key.refreshInterval))
+            ?? Default.refreshInterval
         self.confirmBeforeTerminating = defaults.bool(forKey: Key.confirmBeforeTerminating)
         self.forceQuitUnresponsive = defaults.bool(forKey: Key.forceQuitUnresponsive)
         self.openUsingHTTPS = defaults.bool(forKey: Key.openUsingHTTPS)
-        self.appearance = AppearancePreference(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
+        self.appearance = AppearancePreference(rawValue: defaults.string(forKey: Key.appearance) ?? "")
+            ?? Default.appearance
         self.showAllPorts = defaults.bool(forKey: Key.showAllPorts)
         self.showPortCountInMenuBar = defaults.bool(forKey: Key.showPortCountInMenuBar)
     }
+
+    /// True when nothing has been changed from what DevNest ships with, so the settings
+    /// screen can leave its reset control switched off rather than offering a no op.
+    var isUsingDefaults: Bool {
+        refreshInterval == Default.refreshInterval
+            && confirmBeforeTerminating == Default.confirmBeforeTerminating
+            && forceQuitUnresponsive == Default.forceQuitUnresponsive
+            && openUsingHTTPS == Default.openUsingHTTPS
+            && appearance == Default.appearance
+            && showAllPorts == Default.showAllPorts
+            && showPortCountInMenuBar == Default.showPortCountInMenuBar
+    }
+
+    /// Puts every preference back to what DevNest ships with.
+    ///
+    /// Each assignment goes through its own setter, so the change is written to disk the
+    /// same way a click would write it and a later launch reads the defaults back.
+    func resetToDefaults() {
+        refreshInterval = Default.refreshInterval
+        confirmBeforeTerminating = Default.confirmBeforeTerminating
+        forceQuitUnresponsive = Default.forceQuitUnresponsive
+        openUsingHTTPS = Default.openUsingHTTPS
+        appearance = Default.appearance
+        showAllPorts = Default.showAllPorts
+        showPortCountInMenuBar = Default.showPortCountInMenuBar
+    }
+}
+
+/// What the app ships with, in one place so registering the defaults and resetting to them
+/// cannot drift apart.
+private enum Default {
+    static let refreshInterval = RefreshInterval.normal
+    static let confirmBeforeTerminating = true
+    static let forceQuitUnresponsive = true
+    static let openUsingHTTPS = false
+    static let appearance = AppearancePreference.system
+    static let showAllPorts = false
+    static let showPortCountInMenuBar = true
 }

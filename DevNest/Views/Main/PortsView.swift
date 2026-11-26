@@ -87,27 +87,16 @@ struct PortsView: View {
                 }
                 .padding(Theme.Spacing.medium)
             }
-            .safeAreaInset(edge: .bottom) { hiddenFooter }
+            .safeAreaInset(edge: .bottom) {
+                HiddenPortsFooter(count: hiddenBackgroundCount) {
+                    environment.settings.showAllPorts = true
+                }
+            }
         }
     }
 
     /// Filtering is never silent: say what was held back and offer it in one click.
-    @ViewBuilder
-    private var hiddenFooter: some View {
-        if !environment.settings.showAllPorts, viewModel.hiddenBackgroundCount > 0 {
-            HStack(spacing: Theme.Spacing.tight) {
-                Image(systemName: "eye.slash")
-                    .font(.system(size: 9))
-                Text("\(viewModel.hiddenBackgroundCount) background \(viewModel.hiddenBackgroundCount == 1 ? "port" : "ports") hidden")
-                Button("Show") { environment.settings.showAllPorts = true }
-                    .buttonStyle(.link)
-                Spacer()
-            }
-            .font(Theme.Typography.rowSubtitle)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, Theme.Spacing.medium)
-            .padding(.vertical, Theme.Spacing.small)
-            .background(.bar)
-        }
+    private var hiddenBackgroundCount: Int {
+        environment.settings.showAllPorts ? 0 : viewModel.hiddenBackgroundCount
     }
 }

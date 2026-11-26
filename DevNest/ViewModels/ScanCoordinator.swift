@@ -22,6 +22,9 @@ final class ScanCoordinator {
     /// Idle tick while automatic refresh is switched off, so turning it back on is noticed.
     private let idleTick = Duration.seconds(5)
 
+    /// Longest the loop sleeps without re-reading the refresh interval.
+    private let sleepSlice = Duration.seconds(1)
+
     init(
         scanner: SystemScanning,
         settings: AppSettings,
@@ -80,7 +83,28 @@ final class ScanCoordinator {
             }
 
             await refresh()
-            try? await Task.sleep(for: interval)
+            await wait(for: interval)
+        }
+    }
+
+    /// Sleeps in slices and gives up the wait as soon as the chosen interval changes.
+    ///
+    /// Sleeping the whole interval in one go would ignore the setting for as long as the
+    /// old one had left to run: switching from every minute to every two seconds would
+    /// appear to do nothing for most of a minute. The remaining time only ever shrinks,
+    /// so the loop always ends.
+    private func wait(for interval: Duration) async {
+        var remaining = interval
+        while remaining > .zero, !Task.isCancelled {
+            guard settings.refreshInterval.duration == interval else { return }
+
+            let slice = min(remaining, sleepSlice)
+            do {
+                try await Task.sleep(for: slice)
+            } catch {
+                return
+            }
+            remaining -= slice
         }
     }
 

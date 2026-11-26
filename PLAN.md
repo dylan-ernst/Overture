@@ -115,7 +115,12 @@ One file of tokens, `DesignSystem/Theme.swift`, drives spacing, radii, type and 
 - [x] Terminate with confirmation, SIGTERM first, guard against system processes
 - [x] Honest stop reporting: the port is re-checked afterwards, so a service a supervisor puts straight back is reported as restarted rather than stopped, and a likely managed service is flagged in the confirmation first
 - [x] Open localhost in the browser, copy URL, copy process details, reveal in Finder
-- [x] Settings: refresh interval, confirmation, force quit, browser scheme, appearance, menu bar count, system ports
+- [x] Overview: four totals, port conflicts, the services worth the space ranked by project
+      then framework, recent activity, the count of what the filter held back, and an honest
+      state both before the first scan and after one that failed
+- [x] Settings: a refresh interval that takes effect straight away, what DevNest shows with
+      the live hidden count beside it, stop behaviour, browser scheme, menu bar count,
+      appearance, version, and reset to defaults
 - [x] Activity log of what DevNest did and noticed this session
 - [x] SwiftData container and the workspace schema, proven by a round trip through a real store
 - [x] Unit tests for parsers, detection, safety and the join, plus live tests against real lsof, ps and kill

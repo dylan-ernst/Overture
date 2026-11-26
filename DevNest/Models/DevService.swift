@@ -34,11 +34,6 @@ struct DevService: Identifiable, Hashable, Sendable {
         networkProtocol == .tcp && (framework?.isWebReachable ?? true)
     }
 
-    var localURL: URL? {
-        guard isWebReachable else { return nil }
-        return URL(string: "http://localhost:\(port)")
-    }
-
     var cpuPercent: Double { process?.cpuPercent ?? 0 }
 
     var residentMemoryBytes: UInt64 { process?.residentMemoryBytes ?? 0 }
