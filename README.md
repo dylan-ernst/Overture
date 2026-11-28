@@ -1,4 +1,4 @@
-# DevNest
+# Overture
 
 Your entire development environment, one click away.
 
@@ -13,7 +13,7 @@ make test     # unit tests plus live tests against lsof, ps and kill
 make build    # build only
 ```
 
-Or open `DevNest.xcodeproj` in Xcode and press Run.
+Or open `Overture.xcodeproj` in Xcode and press Run.
 
 Requires macOS 14 or later and Xcode 16.
 

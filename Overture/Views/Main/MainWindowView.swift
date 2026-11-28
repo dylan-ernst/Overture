@@ -1,0 +1,217 @@
+import SwiftUI
+
+struct MainWindowView: View {
+    static let windowID = "overture.main"
+
+    let environment: AppEnvironment
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    @State private var selection: MainSection = .overview
+
+    /// The sidebar is a `NavigationSplitView` column, so AppKit owns the slide and the
+    /// detail pane is pushed and pulled rather than uncovered.
+    ///
+    /// Not persisted, matching Forel. The split view autosaves its own frames under
+    /// "NSSplitView Subview Frames overture.main, SidebarNavigationSplitView", and a
+    /// stored value restored alongside that gives two restores that can disagree on launch.
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+
+    private var isSidebarShown: Bool { columnVisibility != .detailOnly }
+
+    var body: some View {
+        // Wrapped so the split view respects the window's top safe area and starts below
+        // the title bar. Left to itself SwiftUI lays a `NavigationSplitView` into the full
+        // height of the window so the sidebar's material carries up through the title bar.
+        // That is the native sidebar look, but not this layout: here the bar is a band of
+        // its own across the whole window with the sidebar beneath it. Nothing paints the
+        // band; AppKit fills the title bar with the window's own colour, which is why
+        // there is no layer over the sidebar's vibrancy to tint it.
+        //
+        // `allowsFullHeightLayout = false` on the split view item is the documented lever
+        // for this and is inert here, measured twice.
+        splitView
+            .navigationTitle(selection.title)
+            .background(WindowBackground(color: Theme.Surface.bar(colorScheme)))
+            // In the titlebar rather than the toolbar, so the split view cannot drag them.
+            .background(TitlebarControls { titlebarControls })
+            .terminationConfirmation(environment.actions)
+    }
+
+    /// Both glyphs on one row, so the gap between them and the inset from the window
+    /// controls are ours to set rather than AppKit's defaults.
+    private var titlebarControls: some View {
+        HStack(spacing: Theme.Spacing.toolbarGap) {
+            sidebarToggle
+            refreshButton
+
+            Text(selection.title)
+                .font(Theme.Typography.headerTitle)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .padding(.leading, Theme.Spacing.toolbarGap)
+        .padding(.trailing, Theme.Spacing.medium)
+        .frame(height: Theme.Size.titlebarHeight)
+    }
+
+    private var splitView: some View {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            sidebar
+                // The window has no toolbar now, but the column would still offer its own
+                // built in toggle. There is one toggle and it lives in the detail header.
+                .toolbar(removing: .sidebarToggle)
+                // Must be the OUTERMOST modifier on the column. Applied further in it is
+                // silently dropped: measured on the backing split view item as
+                // `minimumThickness = 140` with no maximum, which is AppKit's default and
+                // none of the three values declared here. The column then opened at 140pt
+                // and could be dragged arbitrarily wide. Same trap as `.tag()` on a
+                // selectable row.
+                .navigationSplitViewColumnWidth(
+                    min: Theme.Size.sidebarMinimumWidth,
+                    ideal: Theme.Size.sidebarWidth,
+                    max: Theme.Size.sidebarMaximumWidth
+                )
+        } detail: {
+            detail
+            .background {
+                Theme.Surface.detail(colorScheme).ignoresSafeArea()
+            }
+            .frame(
+                minWidth: Theme.Size.detailMinimumWidth,
+                maxWidth: .infinity,
+                maxHeight: .infinity
+            )
+            // On the pane that changes, not on the split view, so a section change does not
+            // also animate the column's geometry.
+            .animation(Theme.Motion.standard, value: selection)
+        }
+    }
+
+    // MARK: Sidebar
+
+    private var sidebar: some View {
+        List(selection: $selection) {
+            Section("Monitor") {
+                ForEach(MainSection.navigable) { section in
+                    sidebarRow(section)
+                }
+            }
+
+            Section {
+                sidebarRow(.settings)
+            }
+        }
+        // Uncovers the sidebar column's own `NSVisualEffectView`. Without this the list
+        // paints an opaque background over it and the translucency never shows.
+        .scrollContentBackground(.hidden)
+        .background(Theme.Surface.sidebarSheen)
+        // Keeps the first section header off the band above it.
+        .safeAreaInset(edge: .top) {
+            Color.clear.frame(height: Theme.Spacing.medium)
+        }
+
+        .safeAreaInset(edge: .bottom) {
+            SidebarFooter(coordinator: environment.coordinator)
+        }
+    }
+
+    /// The tag must be the outermost modifier on the row.
+    ///
+    /// `.badge()` applied after `.tag()` discards the tag, and a row with no tag cannot be
+    /// selected: measured on the backing table as `selectedRow == -1` for every badged row,
+    /// which is why every section except Settings, the only one without a badge, was dead.
+    private func sidebarRow(_ section: MainSection) -> some View {
+        Label(section.title, systemImage: section.symbolName)
+            // A badge competes with the title for the row's width, and the longer names
+            // wrapped onto a second line rather than the row growing. One line, and the
+            // column's minimum width below is what keeps it from truncating instead.
+            .lineLimit(1)
+            .badge(badge(for: section))
+            .tag(section)
+    }
+
+    /// Nil rather than zero, so a section with nothing to report shows no empty bubble.
+    private func badge(for section: MainSection) -> Text? {
+        let count = switch section {
+        case .ports: environment.coordinator.visibleServices.count
+        case .overview: environment.coordinator.relevantConflicts.count
+        default: 0
+        }
+
+        return count > 0 ? Text("\(count)") : nil
+    }
+
+    // MARK: Detail
+
+    @ViewBuilder
+    private var detail: some View {
+        switch selection {
+        case .overview:
+            OverviewView(environment: environment, selection: $selection)
+        case .ports:
+            PortsView(environment: environment)
+        case .processes:
+            ProcessesView(environment: environment)
+        case .settings:
+            SettingsView(settings: environment.settings, coordinator: environment.coordinator)
+        case .workspaces, .docker, .homebrew, .logs:
+            PlannedSectionView(section: selection)
+        }
+    }
+
+    /// Moves the binding and nothing else. The slide itself belongs to the split view.
+    private var sidebarToggle: some View {
+        Button {
+            withAnimation(Theme.Motion.standard) {
+                columnVisibility = isSidebarShown ? .detailOnly : .all
+            }
+        } label: {
+            Label("Toggle Sidebar", systemImage: "sidebar.leading")
+                .font(.system(size: Theme.Size.toolbarGlyph, weight: .regular))
+        }
+        .buttonStyle(.borderless)
+        .labelStyle(.iconOnly)
+        .help(isSidebarShown ? "Hide the sidebar" : "Show the sidebar")
+        .keyboardShortcut("s", modifiers: [.control, .command])
+    }
+
+    private var refreshButton: some View {
+        Button {
+            Task { await environment.coordinator.refresh() }
+        } label: {
+            Label("Refresh", systemImage: "arrow.clockwise")
+                .font(.system(size: Theme.Size.toolbarGlyph, weight: .regular))
+        }
+        .buttonStyle(.borderless)
+        .labelStyle(.iconOnly)
+        .help("Scan ports and processes again")
+        .disabled(environment.coordinator.isRefreshing)
+    }
+}
+
+/// Keeps the refresh state visible without taking a slot in every section.
+struct SidebarFooter: View {
+    let coordinator: ScanCoordinator
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.tight) {
+            StatusDot(tone: coordinator.lastErrorMessage == nil ? .green : .red, isActive: coordinator.isRefreshing)
+
+            Text(statusText)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, Theme.Spacing.medium)
+        .padding(.vertical, Theme.Spacing.small)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var statusText: String {
+        if coordinator.lastErrorMessage != nil { return "Scan failed" }
+        if coordinator.isRefreshing { return "Scanning" }
+        guard coordinator.snapshot.capturedAt != .distantPast else { return "Waiting for first scan" }
+        return "Updated \(Format.relative(coordinator.snapshot.capturedAt))"
+    }
+}

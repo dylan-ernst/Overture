@@ -1,4 +1,4 @@
-# DevNest Plan
+# Overture Plan
 
 > Your entire development environment, one click away.
 
@@ -44,8 +44,8 @@ View (SwiftUI)
 ### Directory structure
 
 ```
-DevNest/
-  App/            DevNestApp, AppEnvironment, AppSettings, ActivityLog, AppActivationController
+Overture/
+  App/            OvertureApp, AppEnvironment, AppSettings, ActivityLog, AppActivationController
   Models/         ListeningPort, SystemProcess, DevService, DetectedFramework, PortConflict,
                   SystemSnapshot, Workspace, WorkspaceService
   Services/
@@ -61,7 +61,7 @@ DevNest/
     MenuBar/      MenuBarLabel, MenuBarContentView
     Main/         MainWindowView, MainSection, Overview, Ports, Processes, Settings, PlannedSection
     Shared/       ServiceRow, TerminationConfirmation
-DevNestTests/     parsing, detection, safety, scanner, persistence, live system integration
+OvertureTests/     parsing, detection, safety, scanner, persistence, live system integration
 ```
 
 ### Data models
@@ -118,10 +118,10 @@ One file of tokens, `DesignSystem/Theme.swift`, drives spacing, radii, type and 
 - [x] Overview: four totals, port conflicts, the services worth the space ranked by project
       then framework, recent activity, the count of what the filter held back, and an honest
       state both before the first scan and after one that failed
-- [x] Settings: a refresh interval that takes effect straight away, what DevNest shows with
+- [x] Settings: a refresh interval that takes effect straight away, what Overture shows with
       the live hidden count beside it, stop behaviour, browser scheme, menu bar count,
       appearance, version, and reset to defaults
-- [x] Activity log of what DevNest did and noticed this session
+- [x] Activity log of what Overture did and noticed this session
 - [x] SwiftData container and the workspace schema, proven by a round trip through a real store
 - [x] Unit tests for parsers, detection, safety and the join, plus live tests against real lsof, ps and kill
 
@@ -132,7 +132,7 @@ The differentiating feature. A workspace is a project and the services that make
 - [ ] Workspace list, create, edit, delete, with icon and color
 - [ ] Service editor: name, command, working directory, environment variables, expected port
 - [ ] Secret environment values in the Keychain, names only in SwiftData
-- [ ] Launch services DevNest owns, tracking pid and process group so stopping a workspace
+- [ ] Launch services Overture owns, tracking pid and process group so stopping a workspace
       never touches an unrelated process
 - [ ] Startup order and dependency graph, with cycle detection
 - [ ] Start, stop and restart a whole workspace, and each service independently
@@ -170,8 +170,8 @@ The differentiating feature. A workspace is a project and the services that make
 - Validate every imported workspace file, and require explicit approval before running an
   imported command.
 - Secrets live in the Keychain, never in the database or in exported JSON.
-- Track process ownership so stopping a workspace cannot kill something DevNest did not start.
-- Refuse to signal system processes, processes owned by another user, and DevNest itself.
+- Track process ownership so stopping a workspace cannot kill something Overture did not start.
+- Refuse to signal system processes, processes owned by another user, and Overture itself.
 
 ## How relevance is decided
 
@@ -179,7 +179,7 @@ In order, first match wins:
 
 1. A recognized framework is always shown.
 2. A port below 1024 is hidden, since binding there needs root.
-3. A process DevNest cannot read, or one owned by another user, is hidden.
+3. A process Overture cannot read, or one owned by another user, is hidden.
 4. An executable under `/System`, `/usr/libexec`, `/usr/sbin`, `/sbin` or `/Library/Apple` is hidden.
 5. A known background agent by name is hidden.
 6. A service whose working directory resolves to one of the user's own projects is shown.
@@ -200,6 +200,6 @@ filter off.
 - `lsof` without root cannot see other users' sockets. Developer servers are the user's own, so this is not a practical limit.
 - UDP is scanned only when asked for, because an unfiltered UDP list is mostly system noise.
 - Resource figures come from `ps`, which reports CPU as a percentage of one core.
-- Stopping a supervised service does not stick. A launchd job with `KeepAlive`, which is what `brew services` installs, is back on the same port in about 0.1s under a new pid. DevNest now watches the port after a stop and says so instead of reporting success, but actually stopping one means going through its manager. Doing that from DevNest is phase 3, with the Homebrew integration.
+- Stopping a supervised service does not stick. A launchd job with `KeepAlive`, which is what `brew services` installs, is back on the same port in about 0.1s under a new pid. Overture now watches the port after a stop and says so instead of reporting success, but actually stopping one means going through its manager. Doing that from Overture is phase 3, with the Homebrew integration.
 - A project is only found when the server's working directory is inside one. A process that changed directory to `/`, a server in a Docker container (whose working directory belongs to the container), and a loose script run from the home directory all correctly show no project rather than a guessed one.
 - A developer tool that ships as a GUI app and is not a recognized framework is hidden until its signature is added, for example an unrecognized server bundled inside an `.app`. The toggle reveals it, and the fix is a row in the signature table.

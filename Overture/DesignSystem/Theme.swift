@@ -1,0 +1,141 @@
+import SwiftUI
+
+/// Every spacing, radius and type size in Overture comes from here, so the whole app
+/// re-skins or re-scales from one file.
+enum Theme {
+    enum Spacing {
+        static let hairline: CGFloat = 2
+        static let tight: CGFloat = 4
+        static let small: CGFloat = 8
+        static let medium: CGFloat = 12
+        static let large: CGFloat = 16
+        static let section: CGFloat = 24
+        /// Between the toolbar's glyphs. Taken from the reference bar, which runs 22pt
+        /// between its icons at 1x.
+        static let toolbarGap: CGFloat = 22
+    }
+
+    enum Radius {
+        static let small: CGFloat = 6
+        static let medium: CGFloat = 10
+        static let large: CGFloat = 14
+    }
+
+    enum Size {
+        static let menuBarWidth: CGFloat = 360
+        static let menuBarMaxListHeight: CGFloat = 320
+        static let iconTile: CGFloat = 26
+        static let statusDot: CGFloat = 7
+        static let minimumWindowWidth: CGFloat = 900
+        static let minimumWindowHeight: CGFloat = 560
+        /// A range rather than one pinned value, so the split view owns its own geometry
+        /// and nothing re-asserts an exact width over an animation in flight. This is also
+        /// what gives the divider back its drag handle.
+        static let sidebarMinimumWidth: CGFloat = 180
+        static let sidebarWidth: CGFloat = 196
+        static let sidebarMaximumWidth: CGFloat = 260
+        static let detailMinimumWidth: CGFloat = 620
+        /// The unified toolbar's band, measured: AppKit grows the titlebar to this and
+        /// centres the window controls in it.
+        static let titlebarHeight: CGFloat = 52
+        /// Toolbar glyph size. The reference bar's icons measure about 16pt tall at 1x,
+        /// well above the ~13pt a toolbar button defaults to.
+        static let toolbarGlyph: CGFloat = 16
+    }
+
+    enum Typography {
+        static let rowTitle = Font.system(size: 13, weight: .medium)
+        static let rowSubtitle = Font.system(size: 11, weight: .regular)
+        static let metric = Font.system(size: 11, weight: .regular, design: .monospaced)
+        static let sectionTitle = Font.system(size: 11, weight: .semibold)
+        static let cardValue = Font.system(size: 26, weight: .semibold, design: .rounded)
+        static let cardCaption = Font.system(size: 11, weight: .regular)
+        static let tag = Font.system(size: 9, weight: .semibold)
+        static let headerTitle = Font.system(size: 13, weight: .semibold)
+    }
+
+    /// Every surface colour in the window, so the whole app re-skins from one place.
+    ///
+    /// macOS 14 has no Liquid Glass: `glassEffect` and its relatives are macOS 26 and the
+    /// SDK this project is capped at does not define them, so they will not compile even
+    /// behind an availability check. The sidebar's translucency here is the real native
+    /// thing instead, the split view column's own `NSVisualEffectView`, uncovered by
+    /// hiding the list's opaque background, with a faint sheen laid over it.
+    enum Surface {
+        /// Laid over the sidebar's vibrancy for the glassy highlight.
+        static let sidebarSheen = LinearGradient(
+            colors: [Color.white.opacity(0.10), Color.white.opacity(0.02), .clear],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+
+        /// The top bar, a step lighter than the pane beneath it so it lifts off the
+        /// content rather than capping it with something darker.
+        static func bar(_ scheme: ColorScheme) -> Color {
+            scheme == .dark
+                ? Color(red: 0.188, green: 0.200, blue: 0.227)
+                : Color(red: 0.996, green: 0.996, blue: 1.000)
+        }
+
+        /// Where the detail pane's gradient starts, directly under the bar.
+        static func top(_ scheme: ColorScheme) -> Color {
+            scheme == .dark
+                ? Color(red: 0.125, green: 0.133, blue: 0.153)
+                : Color(red: 0.960, green: 0.965, blue: 0.975)
+        }
+
+        /// The detail pane: darker and glossier than the glass beside it, so the two read
+        /// as different materials rather than one flat surface.
+        static func detail(_ scheme: ColorScheme) -> LinearGradient {
+            let bottom: Color = scheme == .dark
+                ? Color(red: 0.063, green: 0.067, blue: 0.082)
+                : Color(red: 0.898, green: 0.906, blue: 0.925)
+            return LinearGradient(colors: [top(scheme), bottom], startPoint: .top, endPoint: .bottom)
+        }
+
+        /// The sheen that makes the bar read as glossy rather than flat. It belongs to the
+        /// bar alone: a second one at the top of the detail pane would sit directly under
+        /// this one and read as a double ramp.
+        static func gloss(_ scheme: ColorScheme) -> LinearGradient {
+            LinearGradient(
+                colors: [Color.white.opacity(scheme == .dark ? 0.07 : 0.55), .clear],
+                startPoint: .top,
+                endPoint: .center
+            )
+        }
+
+        /// Cards have to stay clear of the pane they now sit on, so their fill is defined
+        /// against it rather than taken from `controlBackgroundColor`, which in dark mode
+        /// is close enough to the gradient above to make a card disappear.
+        static func card(_ scheme: ColorScheme) -> Color {
+            scheme == .dark ? Color(white: 1.0).opacity(0.065) : Color.white.opacity(0.80)
+        }
+
+        static func cardStroke(_ scheme: ColorScheme) -> Color {
+            scheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.09)
+        }
+    }
+
+    enum Motion {
+        /// Used for every state change in the app so transitions feel like one system.
+        static let standard = Animation.easeInOut(duration: 0.18)
+    }
+}
+
+extension Color {
+    /// Resolves a semantic tone to a system color, so light and dark mode are handled by macOS.
+    init(tone: AccentTone) {
+        switch tone {
+        case .blue: self = .blue
+        case .teal: self = .teal
+        case .green: self = .green
+        case .mint: self = .mint
+        case .orange: self = .orange
+        case .red: self = .red
+        case .purple: self = .purple
+        case .pink: self = .pink
+        case .yellow: self = .yellow
+        case .gray: self = .secondary
+        }
+    }
+}
