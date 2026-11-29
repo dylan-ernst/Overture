@@ -2,23 +2,23 @@ import AppKit
 import XCTest
 @testable import Overture
 
-/// The top bar is two pieces. An empty unified `NSToolbar` grows the titlebar from 28pt to
-/// 52pt and makes AppKit centre the window controls in it, and a titlebar accessory holds
-/// Overture's own controls on that same line. Moving the window controls by hand instead
+/// The top bar is one band across the whole window, with the sidebar and the detail pane
+/// both beneath it. A unified `NSToolbar` grows the titlebar from 28pt to 52pt and makes
+/// AppKit centre the window controls in it. A titlebar accessory holds the sidebar toggle
+/// and refresh on that same line, fixed beside the window controls, and the page title is
+/// the toolbar's one item, laid out after them. Moving the window controls by hand instead
 /// does not survive a resize, measured: they snap back to 14pt.
 ///
-/// Two things can break silently here and neither is visible on a machine without screen
-/// recording permission: the controls can drift off the window buttons' centre line, and
-/// they can start moving when the sidebar opens. The second is why they are a titlebar
-/// accessory rather than toolbar items. A SwiftUI `.toolbar` belongs to `NavigationSplitView`,
-/// which splits it per column, so a `.navigation` item sat at x 209 with the sidebar open
-/// and x 91 with it closed even when declared on the whole window.
+/// None of this is visible on a machine without screen recording permission, so it is all
+/// asserted against the rendered window: the controls on the window buttons' centre line,
+/// the controls and the title holding still when the sidebar moves, and the bar staying one
+/// band with nothing running up under it.
 final class WindowChromeTests: XCTestCase {
     @MainActor
     func testTheBarsButtonsShareTheWindowControlsCentreLine() async throws {
         let window = try await openMainWindow()
         XCTAssertNotNil(window.toolbar, "No toolbar, so the tall band and its centred window controls are gone.")
-        XCTAssertTrue(window.toolbar?.items.isEmpty ?? false, "The toolbar is meant to stay empty; the controls belong to the titlebar accessory.")
+        XCTAssertEqual(window.toolbar?.items.count, 1, "The toolbar should hold the page title and nothing else; the buttons belong to the titlebar accessory.")
         XCTAssertEqual(window.toolbarStyle, .unified, "Only the unified style gives the 52pt band the controls are centred in.")
 
         let controlCentres = windowControlCentreLines(of: window)
@@ -72,6 +72,84 @@ final class WindowChromeTests: XCTestCase {
         try await Task.sleep(nanoseconds: 1_000_000_000)
     }
 
+    /// The bar is one band across the whole window with both columns beneath it. The bar's
+    /// material blends whatever lies under it, so if the content view runs up under the bar
+    /// the sidebar's material shows through above the sidebar and the bar reads as two
+    /// colours, measured `525251` against `474747`. Checked on the real window's geometry:
+    /// the content view ends at the bar, one bar material spans the full width, and both
+    /// columns start below it, in every sidebar state.
+    @MainActor
+    func testTheBarIsOneBandAboveBothColumns() async throws {
+        let window = try await openMainWindow()
+        let contentView = try XCTUnwrap(window.contentView)
+        let splitView = try XCTUnwrap(firstSplitView(in: contentView))
+        let controller = try XCTUnwrap(splitView.delegate as? NSSplitViewController, "The split view controller was not reachable, so nothing below would be driven.")
+        let sidebar = splitView.arrangedSubviews[0]
+        let originalWidth = sidebar.frame.width
+        defer { splitView.setPosition(originalWidth, ofDividerAt: 0) }
+
+        XCTAssertFalse(window.styleMask.contains(.fullSizeContentView), "The content view still runs up under the title bar.")
+
+        func assertLayout(_ state: String) throws {
+            let barBottom = contentView.convert(contentView.bounds, to: nil).maxY
+            let bars = titlebarMaterials(in: window)
+            XCTAssertEqual(bars.count, 1, "\(state): the title bar is in \(bars.count) sections, not one band.")
+            let bar = try XCTUnwrap(bars.first)
+            XCTAssertEqual(bar.minX, 0, accuracy: 0.5, "\(state): the bar starts at x \(bar.minX), not the window's leading edge.")
+            XCTAssertEqual(bar.width, window.frame.width, accuracy: 0.5, "\(state): the bar is \(bar.width)pt wide in a \(window.frame.width)pt window.")
+            XCTAssertEqual(bar.minY, barBottom, accuracy: 0.5, "\(state): the bar's lower edge is at y \(bar.minY) but the content ends at y \(barBottom).")
+            for column in splitView.arrangedSubviews {
+                let top = column.convert(column.bounds, to: nil).maxY
+                XCTAssertLessThanOrEqual(top, bar.minY + 0.5, "\(state): a column reaches y \(top), up under the bar that starts at y \(bar.minY).")
+            }
+        }
+
+        try assertLayout("open")
+        splitView.setPosition(Theme.Size.sidebarMaximumWidth - 10, ofDividerAt: 0)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        try assertLayout("dragged")
+
+        controller.toggleSidebar(nil)
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertTrue(splitView.isSubviewCollapsed(sidebar), "The sidebar never collapsed, so this state proves nothing.")
+        try assertLayout("collapsed")
+
+        controller.toggleSidebar(nil)
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        try assertLayout("reopened")
+    }
+
+    /// The title is the toolbar's one item and AppKit lays it out after the accessory, so it
+    /// must clear the toggle and refresh and hold one position whatever the sidebar does.
+    @MainActor
+    func testThePageTitleClearsTheButtonsAndHoldsStill() async throws {
+        let window = try await openMainWindow()
+        let splitView = try XCTUnwrap(firstSplitView(in: try XCTUnwrap(window.contentView)))
+        let controller = try XCTUnwrap(splitView.delegate as? NSSplitViewController)
+        let sidebar = splitView.arrangedSubviews[0]
+        let titleView = try XCTUnwrap(window.toolbar?.items.first?.view, "The page title is not in the toolbar.")
+        let accessory = try XCTUnwrap(window.titlebarAccessoryViewControllers.first?.view)
+        let accessoryMaxX = accessory.convert(accessory.bounds, to: nil).maxX
+        let originalWidth = sidebar.frame.width
+        defer { splitView.setPosition(originalWidth, ofDividerAt: 0) }
+
+        func titleMinX() -> CGFloat { titleView.convert(titleView.bounds, to: nil).minX }
+        let openX = titleMinX()
+        XCTAssertGreaterThanOrEqual(openX, accessoryMaxX, "The title starts at x \(openX), under the toggle and refresh that end at x \(accessoryMaxX).")
+
+        splitView.setPosition(Theme.Size.sidebarMaximumWidth - 10, ofDividerAt: 0)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertEqual(titleMinX(), openX, accuracy: 0.5, "The title moved when the divider was dragged.")
+
+        controller.toggleSidebar(nil)
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertTrue(splitView.isSubviewCollapsed(sidebar), "The sidebar never collapsed, so the check below proves nothing.")
+        XCTAssertEqual(titleMinX(), openX, accuracy: 0.5, "The title moved when the sidebar collapsed.")
+
+        controller.toggleSidebar(nil)
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+    }
+
     /// A badge competes with the title for the row's width, and the longer names wrapped
     /// onto a second line rather than the row growing. A wrapped row is a taller row.
     @MainActor
@@ -97,6 +175,23 @@ final class WindowChromeTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// The title bar's own material views, one per section of the bar.
+    @MainActor
+    private func titlebarMaterials(in window: NSWindow) -> [CGRect] {
+        guard let frameView = window.contentView?.superview else { return [] }
+        var found: [NSVisualEffectView] = []
+        collectMaterials(frameView, into: &found)
+        return found
+            .filter { $0.material == .titlebar && !$0.isHidden }
+            .map { $0.convert($0.bounds, to: nil) }
+    }
+
+    @MainActor
+    private func collectMaterials(_ view: NSView, into out: inout [NSVisualEffectView]) {
+        if let material = view as? NSVisualEffectView { out.append(material) }
+        for subview in view.subviews { collectMaterials(subview, into: &out) }
+    }
 
     @MainActor
     private func collectTables(_ view: NSView, into out: inout [NSTableView]) {

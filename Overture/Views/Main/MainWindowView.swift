@@ -20,19 +20,12 @@ struct MainWindowView: View {
     private var isSidebarShown: Bool { columnVisibility != .detailOnly }
 
     var body: some View {
-        // Wrapped so the split view respects the window's top safe area and starts below
-        // the title bar. Left to itself SwiftUI lays a `NavigationSplitView` into the full
-        // height of the window so the sidebar's material carries up through the title bar.
-        // That is the native sidebar look, but not this layout: here the bar is a band of
-        // its own across the whole window with the sidebar beneath it. Nothing paints the
-        // band; AppKit fills the title bar with the window's own colour, which is why
-        // there is no layer over the sidebar's vibrancy to tint it.
-        //
-        // `allowsFullHeightLayout = false` on the split view item is the documented lever
-        // for this and is inert here, measured twice.
+        // The bar is one band across the whole window with both columns beneath it. Nothing
+        // paints the band; AppKit fills the title bar with the window's own colour.
         splitView
             .navigationTitle(selection.title)
             .background(WindowBackground(color: Theme.Surface.bar(colorScheme)))
+            .background(ContentBelowTitlebar())
             // In the titlebar rather than the toolbar, so the split view cannot drag them.
             .background(TitlebarControls { titlebarControls })
             .terminationConfirmation(environment.actions)
@@ -40,26 +33,40 @@ struct MainWindowView: View {
 
     /// Both glyphs on one row, so the gap between them and the inset from the window
     /// controls are ours to set rather than AppKit's defaults.
+    ///
+    /// The page title is deliberately not here. It is a real toolbar item, so AppKit lays it
+    /// out after this accessory rather than the accessory having to make room for it.
     private var titlebarControls: some View {
         HStack(spacing: Theme.Spacing.toolbarGap) {
             sidebarToggle
             refreshButton
-
-            Text(selection.title)
-                .font(Theme.Typography.headerTitle)
-                .lineLimit(1)
-                .fixedSize()
         }
         .padding(.leading, Theme.Spacing.toolbarGap)
         .padding(.trailing, Theme.Spacing.medium)
         .frame(height: Theme.Size.titlebarHeight)
     }
 
+    /// The page title, as the toolbar's one item. With the bar a single band over both
+    /// columns (see `ContentBelowTitlebar`) AppKit does not split the toolbar per column, so
+    /// the title sits straight after the toggle and refresh and holds that spot whatever the
+    /// sidebar does. No divider runs through the bar any more, so there is nothing for it to
+    /// overlap. Tracking the divider natively only exists for a full height sidebar, which
+    /// is the layout this window deliberately does not use.
+    @ToolbarContentBuilder
+    private var detailToolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            Text(selection.title)
+                .font(Theme.Typography.headerTitle)
+                .lineLimit(1)
+                .fixedSize()
+        }
+    }
+
     private var splitView: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebar
-                // The window has no toolbar now, but the column would still offer its own
-                // built in toggle. There is one toggle and it lives in the detail header.
+                // The column would otherwise add its own built in toggle to the toolbar.
+                // There is one toggle and it lives in the titlebar accessory.
                 .toolbar(removing: .sidebarToggle)
                 // Must be the OUTERMOST modifier on the column. Applied further in it is
                 // silently dropped: measured on the backing split view item as
@@ -85,6 +92,7 @@ struct MainWindowView: View {
             // On the pane that changes, not on the split view, so a section change does not
             // also animate the column's geometry.
             .animation(Theme.Motion.standard, value: selection)
+            .toolbar { detailToolbar }
         }
     }
 
@@ -106,11 +114,8 @@ struct MainWindowView: View {
         // paints an opaque background over it and the translucency never shows.
         .scrollContentBackground(.hidden)
         .background(Theme.Surface.sidebarSheen)
-        // Keeps the first section header off the band above it.
-        .safeAreaInset(edge: .top) {
-            Color.clear.frame(height: Theme.Spacing.medium)
-        }
-
+        // No top spacer: with the column starting below the bar, the list's own top inset
+        // already keeps the first section header clear of it.
         .safeAreaInset(edge: .bottom) {
             SidebarFooter(coordinator: environment.coordinator)
         }
