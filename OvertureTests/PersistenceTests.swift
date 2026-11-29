@@ -20,14 +20,17 @@ final class WorkspacePersistenceTests: XCTestCase {
     func testWorkspaceSurvivesClosingAndReopeningTheStore() throws {
         let schema = Schema([Workspace.self, WorkspaceService.self])
         let configuration = ModelConfiguration(url: storeURL)
+        var databaseID = UUID()
 
         do {
             let container = try ModelContainer(for: schema, configurations: configuration)
             let workspace = Workspace(name: "My Web Application", directoryPath: "/Users/dylan/app", tone: .purple)
+            let database = WorkspaceService(name: "Database", command: "docker compose up postgres", expectedPort: 5432, startupOrder: 2)
+            databaseID = database.serviceID
             workspace.services = [
                 WorkspaceService(name: "Frontend", command: "npm run dev", expectedPort: 5173, startupOrder: 0),
-                WorkspaceService(name: "Backend", command: "uvicorn main:app --reload", expectedPort: 8000, startupOrder: 1, dependencyNames: ["Database"]),
-                WorkspaceService(name: "Database", command: "docker compose up postgres", expectedPort: 5432, startupOrder: 2),
+                WorkspaceService(name: "Backend", command: "uvicorn main:app --reload", expectedPort: 8000, startupOrder: 1, dependencyIDs: [database.serviceID]),
+                database,
             ]
             container.mainContext.insert(workspace)
             try container.mainContext.save()
@@ -42,7 +45,8 @@ final class WorkspacePersistenceTests: XCTestCase {
         XCTAssertEqual(workspace.name, "My Web Application")
         XCTAssertEqual(workspace.tone, .purple)
         XCTAssertEqual(workspace.orderedServices.map(\.name), ["Frontend", "Backend", "Database"])
-        XCTAssertEqual(workspace.orderedServices[1].dependencyNames, ["Database"])
+        XCTAssertEqual(workspace.orderedServices[1].dependencyIDs, [databaseID])
+        XCTAssertEqual(workspace.orderedServices[2].serviceID, databaseID)
         XCTAssertEqual(workspace.orderedServices[0].expectedPort, 5173)
     }
 }

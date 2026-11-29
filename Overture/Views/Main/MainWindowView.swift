@@ -175,7 +175,9 @@ struct MainWindowView: View {
             ProcessesView(environment: environment)
         case .settings:
             SettingsView(settings: environment.settings, coordinator: environment.coordinator)
-        case .workspaces, .docker, .homebrew, .logs:
+        case .workspaces:
+            WorkspacesView(environment: environment)
+        case .docker, .homebrew, .logs:
             PlannedSectionView(section: selection)
         }
     }

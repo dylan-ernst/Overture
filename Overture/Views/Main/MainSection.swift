@@ -43,16 +43,14 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
     /// Nil when the section is live today.
     var plannedPhase: Int? {
         switch self {
-        case .overview, .ports, .processes, .settings: nil
-        case .workspaces, .logs: 2
+        case .overview, .workspaces, .ports, .processes, .settings: nil
+        case .logs: 2
         case .docker, .homebrew: 3
         }
     }
 
     var plannedSummary: String {
         switch self {
-        case .workspaces:
-            "Group a project's services into one workspace and start, stop or restart the whole environment in one click, with startup order, dependencies and health checks."
         case .logs:
             "Live output from every process Overture starts, with standard output and errors separated, search, and a retention limit."
         case .docker:

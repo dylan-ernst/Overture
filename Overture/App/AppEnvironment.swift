@@ -12,6 +12,7 @@ final class AppEnvironment {
     let coordinator: ScanCoordinator
     let actions: ServiceActions
     let modelContainer: ModelContainer
+    let workspaces: WorkspaceStore
 
     init(
         settings: AppSettings,
@@ -25,6 +26,8 @@ final class AppEnvironment {
         self.coordinator = coordinator
         self.actions = actions
         self.modelContainer = modelContainer
+        // On the container's main context, which is the one the window's `@Query` reads.
+        self.workspaces = WorkspaceStore(context: modelContainer.mainContext, activity: activity)
     }
 
     /// Begins the refresh loop. Called once at launch rather than from a view, because the

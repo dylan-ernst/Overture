@@ -3,8 +3,8 @@ import SwiftData
 
 /// A project and the set of services that make it up.
 ///
-/// The schema is defined now so persistence is part of the foundation rather than something
-/// bolted on later. Workspace editing and lifecycle control arrive in Phase 2.
+/// Created and edited on the Workspaces screen. Starting and stopping its services is the
+/// rest of phase 2.
 @Model
 final class Workspace {
     var name: String = ""
@@ -45,8 +45,14 @@ final class Workspace {
 /// One process inside a workspace, for example a dev server or a database container.
 @Model
 final class WorkspaceService {
+    /// Stable identity, so a dependency survives the service it points at being renamed.
+    /// Also the Keychain account secret values are stored under.
+    var serviceID: UUID = UUID()
     var name: String = ""
-    /// Command line exactly as it would be typed in a shell.
+    /// Command line exactly as it would be typed in Terminal. It runs through the user's
+    /// login shell, the one place Overture uses a shell, because `npm run dev` needs the
+    /// `PATH` that nvm and Homebrew set up there. The text is the user's own and is never
+    /// built from scanned data.
     var command: String = ""
     /// Working directory, relative paths resolved against the workspace directory.
     var workingDirectory: String = ""
@@ -57,8 +63,9 @@ final class WorkspaceService {
     var environmentValues: [String: String] = [:]
     var expectedPort: Int?
     var startupOrder: Int = 0
-    /// Names of services inside the same workspace that must be healthy first.
-    var dependencyNames: [String] = []
+    /// `serviceID`s of services in the same workspace that must be ready first. Until health
+    /// checks arrive in phase 3, ready means the dependency's expected port is listening.
+    var dependencyIDs: [UUID] = []
     /// Optional URL polled to decide whether the service came up.
     var healthCheckURL: String?
 
@@ -70,7 +77,7 @@ final class WorkspaceService {
         workingDirectory: String = "",
         expectedPort: Int? = nil,
         startupOrder: Int = 0,
-        dependencyNames: [String] = [],
+        dependencyIDs: [UUID] = [],
         healthCheckURL: String? = nil
     ) {
         self.name = name
@@ -78,7 +85,7 @@ final class WorkspaceService {
         self.workingDirectory = workingDirectory
         self.expectedPort = expectedPort
         self.startupOrder = startupOrder
-        self.dependencyNames = dependencyNames
+        self.dependencyIDs = dependencyIDs
         self.healthCheckURL = healthCheckURL
     }
 }

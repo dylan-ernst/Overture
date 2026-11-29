@@ -11,7 +11,7 @@ everything below it is the plan, not a promise about today.
 | Phase | Theme | State |
 |---|---|---|
 | 1 | Foundation: architecture, menu bar, window, ports, processes, framework detection | Built |
-| 2 | Workspaces, persistence, service lifecycle, live logs | Planned |
+| 2 | Workspaces, persistence, service lifecycle, live logs | In progress |
 | 3 | Docker, Compose, Homebrew services, resource monitoring, health checks | Planned |
 | 4 | Notifications, shortcuts, import and export, tests, packaging, release | Planned |
 
@@ -37,7 +37,7 @@ View (SwiftUI)
 ```
 
 - **One snapshot.** `ScanCoordinator` owns the refresh loop and the single `SystemSnapshot` every screen reads, so the dropdown and the window can never disagree.
-- **No shell anywhere.** `Command` takes an absolute executable path and an argument array. Nothing is interpolated into a shell string.
+- **No shell anywhere, with one stated exception.** `Command` takes an absolute executable path and an argument array. Nothing is interpolated into a shell string. The exception is a workspace service's own command (phase 2), which runs as `/bin/zsh -l -c <command>` so it gets the `PATH` nvm and Homebrew set up. That text is typed by the user, exactly as in Terminal, and is never built from scanned data.
 - **Composition root.** `AppEnvironment.live()` is the only place concrete integrations are chosen.
 - **Main thread stays free.** Scanning happens in an actor, views only read the published snapshot.
 
@@ -74,7 +74,7 @@ OvertureTests/     parsing, detection, safety, scanner, persistence, live system
 | `PortConflict` | One port number held by more than one process | In memory |
 | `SystemSnapshot` | One complete reading of the machine | In memory |
 | `Workspace` | Project name, directory, icon, tone, services | SwiftData |
-| `WorkspaceService` | Command, working directory, env keys, expected port, startup order, dependencies, health check | SwiftData |
+| `WorkspaceService` | Stable id, command, working directory, env keys, expected port, startup order, dependencies by id, health check | SwiftData |
 
 Secret environment values never go in SwiftData. The database holds the variable names, the
 Keychain holds the values.
@@ -129,7 +129,27 @@ One file of tokens, `DesignSystem/Theme.swift`, drives spacing, radii, type and 
 
 The differentiating feature. A workspace is a project and the services that make it up.
 
-- [ ] Workspace list, create, edit, delete, with icon and color
+### Decisions
+
+- **Commands run through the login shell.** See the exception under Architecture. Splitting
+  into an argument array was rejected: `cd x && npm run dev`, pipes and `.zshrc` aliases
+  would all break.
+- **Quitting with services running asks**, with "Stop them" as the default. Leaving them
+  running is not offered, since Overture would lose track of what it owns.
+- **Ready, for a dependency, means its expected port is listening**, with a timeout. A
+  service with no expected port is ready once it has launched. Real health checks are phase 3.
+- **Dependencies point at a service's `serviceID`, not its name**, so a rename cannot break them.
+  The `serviceID` is also the Keychain account for that service's secret values.
+- **Deleting a workspace deletes its services explicitly.** The SwiftData `.cascade` rule,
+  measured on macOS 14 by reopening the store, only nullified the link and left orphans.
+- **One folder, one workspace.** A second workspace on the same folder, however the path is
+  typed, is refused with the name of the one that has it.
+
+### Checklist
+
+- [x] Workspace list, create, edit, delete, with icon and color. A new workspace is named
+      after its folder and starts on a color no other workspace uses, and any project that
+      is running but not yet in a workspace is offered with a one click Add
 - [ ] Service editor: name, command, working directory, environment variables, expected port
 - [ ] Secret environment values in the Keychain, names only in SwiftData
 - [ ] Launch services Overture owns, tracking pid and process group so stopping a workspace

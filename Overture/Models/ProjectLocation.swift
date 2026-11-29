@@ -17,14 +17,18 @@ struct ProjectLocation: Hashable, Sendable {
     /// Folder name, punctuation turned into spaces and words capitalized:
     /// `Mint-Theory` reads as "Mint Theory". A name that already carries internal
     /// capitals keeps it, so `GymTracker` does not become "Gymtracker".
-    var displayName: String {
-        let folder = (root as NSString).lastPathComponent
+    var displayName: String { Self.displayName(forFolder: root) }
+
+    /// The same naming for any folder, so a workspace created from a folder reads exactly as
+    /// a running service from that folder does.
+    static func displayName(forFolder path: String) -> String {
+        let folder = (path as NSString).lastPathComponent
         let words = folder
             .replacingOccurrences(of: "_", with: " ")
             .replacingOccurrences(of: "-", with: " ")
             .replacingOccurrences(of: ".", with: " ")
             .split(separator: " ", omittingEmptySubsequences: true)
-            .map(Self.capitalizeKeepingInnerCaps)
+            .map(capitalizeKeepingInnerCaps)
 
         let joined = words.joined(separator: " ")
         return joined.isEmpty ? folder : joined
