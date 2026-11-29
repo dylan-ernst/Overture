@@ -19,10 +19,25 @@ struct MainWindowView: View {
 
     private var isSidebarShown: Bool { columnVisibility != .detailOnly }
 
+    /// The window's minimum width, which only applies while the sidebar is showing.
+    ///
+    /// With the sidebar collapsed the detail pane is the only column, so a minimum here
+    /// becomes the detail pane's own floor. Reopening then could not shrink the detail pane
+    /// below it: any window under 900 + 197pt, the default size included, held the detail
+    /// pane at full width and asked for a wider window, which a `Window` scene never grants.
+    /// SwiftUI centred the oversized split view, so both columns sat shifted left by half the
+    /// sidebar's width for the whole slide and jumped 98pt into place at the end. Closing
+    /// never meets the floor, which is why only opening was broken. Collapsed, the floor is
+    /// the detail pane's own `Theme.Size.detailMinimumWidth`.
+    private var minimumWidth: CGFloat? {
+        isSidebarShown ? Theme.Size.minimumWindowWidth : nil
+    }
+
     var body: some View {
         // The bar is one band across the whole window with both columns beneath it. Nothing
         // paints the band; AppKit fills the title bar with the window's own colour.
         splitView
+            .frame(minWidth: minimumWidth)
             .navigationTitle(selection.title)
             .background(WindowBackground(color: Theme.Surface.bar(colorScheme)))
             .background(ContentBelowTitlebar())

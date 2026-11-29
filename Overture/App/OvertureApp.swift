@@ -10,10 +10,9 @@ struct OvertureApp: App {
     var body: some Scene {
         Window("Overture", id: MainWindowView.windowID) {
             MainWindowView(environment: appDelegate.environment)
-                .frame(
-                    minWidth: Theme.Size.minimumWindowWidth,
-                    minHeight: Theme.Size.minimumWindowHeight
-                )
+                // Height only. The minimum width depends on whether the sidebar is showing,
+                // so `MainWindowView` sets it.
+                .frame(minHeight: Theme.Size.minimumWindowHeight)
                 .preferredColorScheme(appDelegate.environment.settings.appearance.colorScheme)
         }
         .modelContainer(appDelegate.environment.modelContainer)
