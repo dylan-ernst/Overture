@@ -37,7 +37,7 @@ View (SwiftUI)
 ```
 
 - **One snapshot.** `ScanCoordinator` owns the refresh loop and the single `SystemSnapshot` every screen reads, so the dropdown and the window can never disagree.
-- **No shell anywhere, with one stated exception.** `Command` takes an absolute executable path and an argument array. Nothing is interpolated into a shell string. The exception is a workspace service's own command (phase 2), which runs as `/bin/zsh -l -c <command>` so it gets the `PATH` nvm and Homebrew set up. That text is typed by the user, exactly as in Terminal, and is never built from scanned data.
+- **No shell anywhere, with one stated exception.** `Command` takes an absolute executable path and an argument array. Nothing is interpolated into a shell string. The exception is a workspace service's own command (phase 2), which runs as `/bin/zsh -l -i -c <command>` so it gets the `PATH` nvm and Homebrew set up. That text is typed by the user, exactly as in Terminal, and is never built from scanned data.
 - **Composition root.** `AppEnvironment.live()` is the only place concrete integrations are chosen.
 - **Main thread stays free.** Scanning happens in an actor, views only read the published snapshot.
 
@@ -50,12 +50,13 @@ Overture/
                   SystemSnapshot, Workspace, WorkspaceService
   Services/
     Shell/        Command, CommandRunning, SystemCommandRunner
+    Launching/    ServiceLaunching, LaunchSpec, LaunchedProcess, SpawnServiceLauncher
     Ports/        PortScanning, LsofPortScanner, LsofFieldParser
     Processes/    ProcessInspecting, PSProcessInspector, PSOutputParser,
                   ProcessControlling, SignalProcessController, CriticalProcessGuard
     Detection/    FrameworkDetecting, FrameworkDetector, FrameworkSignature
     SystemScanner (joins ports, processes and detection into one snapshot)
-  ViewModels/     ScanCoordinator, ServiceActions, ServiceFilter, Ports/Processes/MenuBar models
+  ViewModels/     ScanCoordinator, ServiceActions, ServiceFilter, ServiceRunner, WorkspaceStore, Ports/Processes/MenuBar models
   DesignSystem/   Theme, Formatters, Components/
   Views/
     MenuBar/      StatusItemController, MenuBarContentView
@@ -131,9 +132,21 @@ The differentiating feature. A workspace is a project and the services that make
 
 ### Decisions
 
-- **Commands run through the login shell.** See the exception under Architecture. Splitting
-  into an argument array was rejected: `cd x && npm run dev`, pipes and `.zshrc` aliases
-  would all break.
+- **Commands run through the login shell, interactive.** See the exception under Architecture.
+  Splitting into an argument array was rejected: `cd x && npm run dev`, pipes and `.zshrc`
+  aliases would all break. `-l` alone was the first plan, but it reads `.zprofile` and not
+  `.zshrc`, which is where nvm installs itself: measured, it ran the system node (v20.11.1)
+  instead of the nvm one Terminal uses (v20.19.0). `-l -i` reads both, as a Terminal tab
+  and VS Code's environment lookup do. With no terminal attached, zsh turns job control
+  off, so a `&` inside a command stays in the service's process group.
+- **Every service leads its own process group.** `posix_spawn` with `POSIX_SPAWN_SETPGROUP`
+  (which `Foundation.Process` cannot do), signals reset to their defaults, every inherited
+  descriptor closed, stdin from `/dev/null`. Stop is SIGTERM to the group, then SIGKILL
+  after three seconds when force quitting is on. Only a group the runner launched and still
+  tracks is ever signalled, and Overture's own group, 0 and 1 are refused outright.
+- **A service runs until its group is empty, not until the shell exits.** A shell that
+  exits leaving a backgrounded process behind still has a live group, and that process is
+  still Overture's to stop.
 - **Quitting with services running asks**, with "Stop them" as the default. Leaving them
   running is not offered, since Overture would lose track of what it owns.
 - **Ready, for a dependency, means its expected port is listening**, with a timeout. A
@@ -161,8 +174,11 @@ The differentiating feature. A workspace is a project and the services that make
 - [x] Secret environment values in the Keychain, names only in SwiftData. A saved secret is
       never read back into the editor; it is kept or replaced. Proven by scanning the
       database files for the value, and by a round trip through the real login keychain
-- [ ] Launch services Overture owns, tracking pid and process group so stopping a workspace
-      never touches an unrelated process
+- [x] Launch services Overture owns, tracking pid and process group so stopping a workspace
+      never touches an unrelated process. Each service row has Start and Stop and says
+      what happened: running and for how long, stopped, or the exit code with the last line
+      it printed. A port already taken, a missing folder or a missing Keychain secret stops
+      the launch with the reason. Quitting with services running asks, and stops them
 - [ ] Startup order and dependency graph, with cycle detection
 - [ ] Start, stop and restart a whole workspace, and each service independently
 - [ ] Live log capture per service, standard output and error separated, bounded retention
@@ -225,6 +241,10 @@ is running is stronger evidence than where its binary was installed.
 filter off.
 
 ## Known limits today
+
+- An interactive zsh ignores SIGTERM for itself while it reads `.zshrc` (about 0.9s on the build machine, against 0.02s for a login shell). A Stop in that window only lands through force quitting, after the three second grace. With force quitting off, Overture says the service is still running.
+- Overture's record of what it started lives in memory. If Overture crashes or is force quit, its services keep running in their own groups and a relaunch does not adopt them. They still show on the Ports screen and can be stopped there.
+- Until log capture lands, only the last 8 KB of a service's combined output is kept, enough to show why it failed.
 
 - `lsof` without root cannot see other users' sockets. Developer servers are the user's own, so this is not a practical limit.
 - UDP is scanned only when asked for, because an unfiltered UDP list is mostly system noise.

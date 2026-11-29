@@ -139,7 +139,12 @@ struct ServiceDraft: Equatable {
 
     /// Where the command will run: the workspace folder, or the typed path resolved against it.
     func resolvedWorkingDirectory(in workspaceDirectory: String) -> String {
-        let typed = trimmedWorkingDirectory
+        Self.resolveWorkingDirectory(trimmedWorkingDirectory, in: workspaceDirectory)
+    }
+
+    /// Shared with the runner, so a service starts exactly where the editor said it would.
+    static func resolveWorkingDirectory(_ typed: String, in workspaceDirectory: String) -> String {
+        let typed = typed.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty else { return workspaceDirectory }
         let expanded = (typed as NSString).expandingTildeInPath
         let absolute = expanded.hasPrefix("/") ? expanded : (workspaceDirectory as NSString).appendingPathComponent(expanded)

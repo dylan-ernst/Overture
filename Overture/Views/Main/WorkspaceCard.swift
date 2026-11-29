@@ -3,6 +3,7 @@ import SwiftUI
 /// One workspace: its header row, the services it runs, and a way to add another.
 struct WorkspaceCard: View {
     let workspace: Workspace
+    let runner: ServiceRunner
     let onEdit: () -> Void
     let onDelete: () -> Void
     let onAddService: () -> Void
@@ -13,7 +14,12 @@ struct WorkspaceCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            WorkspaceHeaderRow(workspace: workspace, onEdit: onEdit, onDelete: onDelete)
+            WorkspaceHeaderRow(
+                workspace: workspace,
+                runningCount: workspace.services.filter(runner.isActive).count,
+                onEdit: onEdit,
+                onDelete: onDelete
+            )
 
             if !workspace.services.isEmpty {
                 Divider()
@@ -23,7 +29,10 @@ struct WorkspaceCard: View {
                 ForEach(workspace.orderedServices) { service in
                     WorkspaceServiceRow(
                         service: service,
+                        state: runner.state(of: service),
                         tone: workspace.tone,
+                        onStart: { runner.start(service) },
+                        onStop: { Task { await runner.stop(service.serviceID) } },
                         workspaceDirectory: workspace.directoryPath,
                         onEdit: { onEditService(service) },
                         onDelete: { onDeleteService(service) }
@@ -54,6 +63,7 @@ struct WorkspaceCard: View {
 
 private struct WorkspaceHeaderRow: View {
     let workspace: Workspace
+    let runningCount: Int
     let onEdit: () -> Void
     let onDelete: () -> Void
 
@@ -129,11 +139,13 @@ private struct WorkspaceHeaderRow: View {
     }
 
     private var serviceSummary: String {
+        let count: String
         switch workspace.services.count {
-        case 0: "No services yet"
-        case 1: "1 service"
-        default: "\(workspace.services.count) services"
+        case 0: return "No services yet"
+        case 1: count = "1 service"
+        default: count = "\(workspace.services.count) services"
         }
+        return runningCount == 0 ? count : "\(count), \(runningCount) running"
     }
 
     private func openFolder() {
@@ -144,12 +156,21 @@ private struct WorkspaceHeaderRow: View {
 /// One saved service: what it runs, where, and on which port. Never shows a secret value.
 private struct WorkspaceServiceRow: View {
     let service: WorkspaceService
+    let state: ServiceRunner.State?
     let tone: AccentTone
+    let onStart: () -> Void
+    let onStop: () -> Void
     let workspaceDirectory: String
     let onEdit: () -> Void
     let onDelete: () -> Void
 
     @State private var isHovering = false
+
+    private var isActive: Bool { state?.isActive ?? false }
+
+    private var isStopping: Bool {
+        if case .stopping = state { true } else { false }
+    }
 
     var body: some View {
         HStack(spacing: Theme.Spacing.medium) {
@@ -173,6 +194,10 @@ private struct WorkspaceServiceRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(service.command)
+
+                if let state {
+                    ServiceRunStatus(state: state)
+                }
             }
 
             Spacer(minLength: Theme.Spacing.small)
@@ -183,6 +208,9 @@ private struct WorkspaceServiceRow: View {
             }
             .opacity(isHovering ? 1 : 0)
             .animation(Theme.Motion.standard, value: isHovering)
+
+            // Always visible, unlike the edit controls, because it is the row's main action.
+            runButton
         }
         .padding(.horizontal, Theme.Spacing.small)
         .padding(.vertical, Theme.Spacing.tight + 2)
@@ -195,6 +223,13 @@ private struct WorkspaceServiceRow: View {
         .animation(Theme.Motion.standard, value: isHovering)
         .onTapGesture(count: 2, perform: onEdit)
         .contextMenu {
+            if isActive {
+                Button("Stop", action: onStop)
+                    .disabled(isStopping)
+            } else {
+                Button("Start", action: onStart)
+            }
+            Divider()
             Button("Edit Service", action: onEdit)
             Button("Copy Command") {
                 NSPasteboard.general.clearContents()
@@ -202,6 +237,21 @@ private struct WorkspaceServiceRow: View {
             }
             Divider()
             Button("Remove Service", role: .destructive, action: onDelete)
+        }
+    }
+
+    @ViewBuilder
+    private var runButton: some View {
+        switch state {
+        case .stopping:
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 22, height: 22)
+                .help("Stopping \(service.name)")
+        case .running:
+            RowIconButton(symbolName: "stop.fill", help: "Stop \(service.name) and everything it started", tone: .red, action: onStop)
+        default:
+            RowIconButton(symbolName: "play.fill", help: "Start \(service.name)", tone: .green, action: onStart)
         }
     }
 

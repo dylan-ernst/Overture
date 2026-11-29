@@ -13,6 +13,7 @@ final class AppEnvironment {
     let actions: ServiceActions
     let modelContainer: ModelContainer
     let workspaces: WorkspaceStore
+    let runner: ServiceRunner
 
     init(
         settings: AppSettings,
@@ -26,11 +27,25 @@ final class AppEnvironment {
         self.coordinator = coordinator
         self.actions = actions
         self.modelContainer = modelContainer
+        let secrets = KeychainSecretStore()
         // On the container's main context, which is the one the window's `@Query` reads.
         self.workspaces = WorkspaceStore(
             context: modelContainer.mainContext,
-            secrets: KeychainSecretStore(),
+            secrets: secrets,
             activity: activity
+        )
+        // Every port in the latest scan counts, not only the visible ones: a hidden process
+        // holding the port would still make the service fail to bind.
+        self.runner = ServiceRunner(
+            launcher: SpawnServiceLauncher(),
+            secrets: secrets,
+            settings: settings,
+            activity: activity,
+            portOwner: { [coordinator] port in
+                coordinator.snapshot.services
+                    .first { $0.port == port }
+                    .map { "\($0.displayName), pid \($0.pid)" }
+            }
         )
     }
 

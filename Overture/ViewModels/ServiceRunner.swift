@@ -1,0 +1,269 @@
+import Darwin
+import Foundation
+import Observation
+
+/// Starts and stops workspace services, and is the one record of what Overture owns.
+///
+/// Only a process group this runner launched is ever signalled, and only while it is still
+/// tracked here, so stopping a service can never reach a process Overture did not start.
+@MainActor
+@Observable
+final class ServiceRunner {
+    enum State: Equatable {
+        case running(pid: Int32, startedAt: Date)
+        case stopping(pid: Int32, startedAt: Date)
+        /// Ended because the user stopped it.
+        case stopped(at: Date)
+        /// Ended on its own, with the last thing it printed.
+        case exited(ServiceExit, at: Date, lastOutput: String)
+        case failedToStart(String)
+
+        /// Something Overture started is still running.
+        var isActive: Bool {
+            switch self {
+            case .running, .stopping: true
+            case .stopped, .exited, .failedToStart: false
+            }
+        }
+    }
+
+    enum StartProblem: LocalizedError, Equatable {
+        case noWorkspace
+        case folderNotFound(String)
+        case portInUse(Int, by: String)
+        case secretMissing(String)
+        case secretUnreadable(String, reason: String)
+
+        var errorDescription: String? {
+            switch self {
+            case .noWorkspace:
+                "It no longer belongs to a workspace."
+            case .folderNotFound(let path):
+                "\((path as NSString).abbreviatingWithTildeInPath) does not exist."
+            case .portInUse(let port, let owner):
+                "Port \(port) is already in use by \(owner). Stop that first."
+            case .secretMissing(let key):
+                "The secret \(key) is not in the Keychain. Edit the service and enter it again."
+            case .secretUnreadable(let key, let reason):
+                "The secret \(key) could not be read from the Keychain: \(reason)"
+            }
+        }
+    }
+
+    private(set) var states: [UUID: State] = [:]
+
+    private var processes: [UUID: LaunchedProcess] = [:]
+    private var labels: [UUID: String] = [:]
+    private var stopRequested: Set<UUID> = []
+
+    private let launcher: ServiceLaunching
+    private let secrets: SecretStoring
+    private let settings: AppSettings
+    private let activity: ActivityLog
+    /// Who holds a port right now, from the latest scan, or nil when it is free.
+    private let portOwner: @MainActor (Int) -> String?
+    private let gracePeriod: Duration
+    private let pollInterval: Duration
+
+    init(
+        launcher: ServiceLaunching,
+        secrets: SecretStoring,
+        settings: AppSettings,
+        activity: ActivityLog,
+        portOwner: @escaping @MainActor (Int) -> String?,
+        gracePeriod: Duration = .seconds(3),
+        pollInterval: Duration = .milliseconds(100)
+    ) {
+        self.launcher = launcher
+        self.secrets = secrets
+        self.settings = settings
+        self.activity = activity
+        self.portOwner = portOwner
+        self.gracePeriod = gracePeriod
+        self.pollInterval = pollInterval
+    }
+
+    func state(of service: WorkspaceService) -> State? {
+        states[service.serviceID]
+    }
+
+    func isActive(_ service: WorkspaceService) -> Bool {
+        states[service.serviceID]?.isActive ?? false
+    }
+
+    var activeCount: Int {
+        states.values.filter(\.isActive).count
+    }
+
+    /// Starts the service unless it is already running. The outcome, including why it could
+    /// not start, lands in `states` and the activity list rather than being thrown, because
+    /// the row that was clicked is where the user is looking.
+    func start(_ service: WorkspaceService) {
+        let id = service.serviceID
+        guard !isActive(service) else { return }
+
+        let label = Self.label(for: service)
+        do {
+            let process = try launcher.launch(try launchSpec(for: service))
+            processes[id] = process
+            labels[id] = label
+            states[id] = .running(pid: process.pid, startedAt: Date())
+            activity.record(.success, "Started \(label), pid \(process.pid).")
+            watch(process, id: id)
+        } catch {
+            let message = error.localizedDescription
+            states[id] = .failedToStart(message)
+            activity.record(.failure, "\(label) could not start. \(message)")
+        }
+    }
+
+    /// SIGTERM to the whole group, then SIGKILL after the grace period when `escalate`
+    /// allows it (the Settings preference by default). Returns once the group is gone or
+    /// Overture has given up, so a caller like quit can rely on the result.
+    func stop(_ serviceID: UUID, escalate: Bool? = nil) async {
+        guard let process = processes[serviceID],
+              case .running(let pid, let startedAt) = states[serviceID] else { return }
+        let label = labels[serviceID] ?? "The service"
+        let group = process.processGroup
+
+        stopRequested.insert(serviceID)
+        states[serviceID] = .stopping(pid: pid, startedAt: startedAt)
+
+        do {
+            try launcher.signal(group: group, SIGTERM)
+            if await waitForGroupToEnd(group, within: gracePeriod) { return }
+
+            guard escalate ?? settings.forceQuitUnresponsive else {
+                keepRunning(serviceID, pid: pid, startedAt: startedAt)
+                activity.record(.warning, "\(label) did not stop and is still running. Turn on force quitting in Settings to stop it anyway.")
+                return
+            }
+
+            try launcher.signal(group: group, SIGKILL)
+            if await waitForGroupToEnd(group, within: .seconds(2)) {
+                activity.record(.warning, "\(label) did not stop within \(gracePeriod.formattedSeconds), so it was force quit.")
+                return
+            }
+            keepRunning(serviceID, pid: pid, startedAt: startedAt)
+            activity.record(.failure, "\(label) could not be stopped, even by force quitting.")
+        } catch {
+            keepRunning(serviceID, pid: pid, startedAt: startedAt)
+            activity.record(.failure, "\(label) could not be stopped. \(error.localizedDescription)")
+        }
+    }
+
+    /// Stops every service Overture is running, all at once.
+    func stopAll(escalate: Bool? = nil) async {
+        let ids = Array(processes.keys)
+        await withTaskGroup(of: Void.self) { group in
+            for id in ids {
+                group.addTask { await self.stop(id, escalate: escalate) }
+            }
+        }
+    }
+
+    /// Drops what is remembered about a service that has been deleted. Only valid once it
+    /// has stopped, since a running one must stay tracked.
+    func forget(_ serviceID: UUID) {
+        guard !(states[serviceID]?.isActive ?? false) else { return }
+        states[serviceID] = nil
+        labels[serviceID] = nil
+    }
+
+    // MARK: Private
+
+    private func launchSpec(for service: WorkspaceService) throws -> LaunchSpec {
+        guard let workspace = service.workspace else { throw StartProblem.noWorkspace }
+
+        let directory = ServiceDraft.resolveWorkingDirectory(service.workingDirectory, in: workspace.directoryPath)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: directory, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw StartProblem.folderNotFound(directory)
+        }
+
+        // Starting into a taken port only ends in an "address in use" crash a moment later.
+        if let port = service.expectedPort, let owner = portOwner(port) {
+            throw StartProblem.portInUse(port, by: owner)
+        }
+
+        var environment = service.environmentValues
+        for key in service.secretEnvironmentKeys {
+            let value: String?
+            do {
+                value = try secrets.value(for: key, service: service.serviceID)
+            } catch {
+                throw StartProblem.secretUnreadable(key, reason: error.localizedDescription)
+            }
+            guard let value else { throw StartProblem.secretMissing(key) }
+            environment[key] = value
+        }
+
+        return LaunchSpec(command: service.command, workingDirectory: directory, environment: environment)
+    }
+
+    /// Follows the service until nothing it started is left. The shell can exit while a
+    /// process it put in the background lives on in the group, and that process is still
+    /// Overture's to stop, so the service counts as running until the group is empty.
+    private func watch(_ process: LaunchedProcess, id: UUID) {
+        Task { [weak self, launcher] in
+            let exit = await process.exitStatus()
+            while launcher.isGroupAlive(process.processGroup) {
+                try? await Task.sleep(for: .seconds(1))
+            }
+            self?.finish(id, process: process, exit: exit)
+        }
+    }
+
+    private func finish(_ id: UUID, process: LaunchedProcess, exit: ServiceExit) {
+        guard processes[id] === process else { return }
+        processes[id] = nil
+        let label = labels[id] ?? "A service"
+
+        if stopRequested.remove(id) != nil {
+            states[id] = .stopped(at: Date())
+            activity.record(.info, "Stopped \(label).")
+            return
+        }
+
+        let lastOutput = process.outputTail()
+        states[id] = .exited(exit, at: Date(), lastOutput: lastOutput)
+        let lastLine = lastOutput.split(separator: "\n").last.map { " Last output: \($0)" } ?? ""
+        switch exit {
+        case .exited(code: 0):
+            activity.record(.info, "\(label) finished.")
+        case .exited(let code):
+            activity.record(.failure, "\(label) exited with code \(code).\(lastLine)")
+        case .signalled(let signal):
+            activity.record(.failure, "\(label) was ended by signal \(signal).\(lastLine)")
+        }
+    }
+
+    private func keepRunning(_ id: UUID, pid: Int32, startedAt: Date) {
+        stopRequested.remove(id)
+        // The watcher may already have seen the group end while this was deciding.
+        guard processes[id] != nil else { return }
+        states[id] = .running(pid: pid, startedAt: startedAt)
+    }
+
+    /// Bounded: a fixed number of checks, never a wait on the group's good will.
+    private func waitForGroupToEnd(_ group: Int32, within limit: Duration) async -> Bool {
+        let attempts = max(1, Int(limit / pollInterval))
+        for _ in 0..<attempts {
+            if !launcher.isGroupAlive(group) { return true }
+            try? await Task.sleep(for: pollInterval)
+        }
+        return !launcher.isGroupAlive(group)
+    }
+
+    private static func label(for service: WorkspaceService) -> String {
+        guard let workspace = service.workspace else { return service.name }
+        return "\(service.name) in \(workspace.name)"
+    }
+}
+
+private extension Duration {
+    var formattedSeconds: String {
+        let seconds = Int(components.seconds)
+        return seconds == 1 ? "1 second" : "\(seconds) seconds"
+    }
+}

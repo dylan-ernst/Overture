@@ -42,7 +42,9 @@ struct WorkspacesView: View {
             titleVisibility: .visible,
             presenting: pendingServiceDeletion
         ) { service in
-            Button("Remove Service", role: .destructive) { deleteService(service) }
+            Button(environment.runner.isActive(service) ? "Stop and Remove" : "Remove Service", role: .destructive) {
+                deleteService(service)
+            }
             Button("Cancel", role: .cancel) {}
         } message: { service in
             Text(service.secretEnvironmentKeys.isEmpty
@@ -58,7 +60,9 @@ struct WorkspacesView: View {
             titleVisibility: .visible,
             presenting: pendingDeletion
         ) { workspace in
-            Button("Delete Workspace", role: .destructive) { delete(workspace) }
+            Button(runningCount(in: workspace) > 0 ? "Stop and Delete" : "Delete Workspace", role: .destructive) {
+                delete(workspace)
+            }
             Button("Cancel", role: .cancel) {}
         } message: { workspace in
             Text(deletionMessage(for: workspace))
@@ -116,6 +120,7 @@ struct WorkspacesView: View {
                     ForEach(workspaces) { workspace in
                         WorkspaceCard(
                             workspace: workspace,
+                            runner: environment.runner,
                             onEdit: { editor = .edit(workspace) },
                             onDelete: { pendingDeletion = workspace },
                             onAddService: { openNewService(in: workspace) },
@@ -164,7 +169,7 @@ struct WorkspacesView: View {
     /// Says what this screen cannot do yet, rather than leaving the user to look for it.
     private var phaseNote: some View {
         Label(
-            "Starting and stopping a workspace comes next. For now a workspace holds its services and what they need to run.",
+            "Each service starts on its own for now. Starting a whole workspace in dependency order comes next, and full output arrives with the Logs screen.",
             systemImage: "info.circle"
         )
         .font(Theme.Typography.rowSubtitle)
@@ -183,7 +188,13 @@ struct WorkspacesView: View {
     private func deletionMessage(for workspace: Workspace) -> String {
         let services = workspace.services.count
         let servicePart = services == 0 ? "" : " and its \(services) \(services == 1 ? "service" : "services"), with any Keychain secrets,"
-        return "This removes the workspace\(servicePart) from Overture. The project folder and its files are not touched."
+        let running = runningCount(in: workspace)
+        let stopPart = running == 0 ? "" : " The \(running == 1 ? "service" : "\(running) services") running now will be stopped first."
+        return "This removes the workspace\(servicePart) from Overture.\(stopPart) The project folder and its files are not touched."
+    }
+
+    private func runningCount(in workspace: Workspace) -> Int {
+        workspace.services.filter(environment.runner.isActive).count
     }
 
     // MARK: Actions
@@ -207,19 +218,44 @@ struct WorkspacesView: View {
         }
     }
 
+    /// A running service is stopped before it is removed, so Overture never loses track of a
+    /// process it started. Force quitting is allowed here: the user asked for it to go.
     private func deleteService(_ service: WorkspaceService) {
-        do {
-            try environment.workspaces.deleteService(service)
-        } catch {
-            errorMessage = error.localizedDescription
+        Task {
+            let runner = environment.runner
+            await runner.stop(service.serviceID, escalate: true)
+            guard !runner.isActive(service) else {
+                errorMessage = "\(service.name) could not be stopped, so it was not removed."
+                return
+            }
+            let id = service.serviceID
+            do {
+                try environment.workspaces.deleteService(service)
+                runner.forget(id)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
     private func delete(_ workspace: Workspace) {
-        do {
-            try environment.workspaces.delete(workspace)
-        } catch {
-            errorMessage = error.localizedDescription
+        Task {
+            let runner = environment.runner
+            let services = workspace.services
+            for service in services where runner.isActive(service) {
+                await runner.stop(service.serviceID, escalate: true)
+            }
+            if let stuck = services.first(where: runner.isActive) {
+                errorMessage = "\(stuck.name) could not be stopped, so the \(workspace.name) workspace was not deleted."
+                return
+            }
+            let ids = services.map(\.serviceID)
+            do {
+                try environment.workspaces.delete(workspace)
+                ids.forEach(runner.forget)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 }
