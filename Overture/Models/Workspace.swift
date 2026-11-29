@@ -54,12 +54,13 @@ final class WorkspaceService {
     /// `PATH` that nvm and Homebrew set up there. The text is the user's own and is never
     /// built from scanned data.
     var command: String = ""
-    /// Working directory, relative paths resolved against the workspace directory.
+    /// Working directory as typed. Empty means the workspace folder, and a relative path is
+    /// resolved against it.
     var workingDirectory: String = ""
-    /// Names of the environment variables this service needs. Secret values are held in the
-    /// Keychain under the service identifier, never in the database.
-    var environmentKeys: [String] = []
-    /// Plain, non secret environment values.
+    /// Names of the secret environment variables. Their values live in the Keychain under
+    /// `serviceID`, never in the database.
+    var secretEnvironmentKeys: [String] = []
+    /// Plain, non secret environment variables, name to value.
     var environmentValues: [String: String] = [:]
     var expectedPort: Int?
     var startupOrder: Int = 0

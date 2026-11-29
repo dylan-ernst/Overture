@@ -142,6 +142,11 @@ The differentiating feature. A workspace is a project and the services that make
   The `serviceID` is also the Keychain account for that service's secret values.
 - **Deleting a workspace deletes its services explicitly.** The SwiftData `.cascade` rule,
   measured on macOS 14 by reopening the store, only nullified the link and left orphans.
+- **Secrets are written before the database and undone if its save fails.** The two cannot
+  share a transaction, so the order is chosen to leave nothing behind: a failed save puts the
+  previous Keychain values back, and secrets a save made unused are removed only after it.
+- **Removing a service's secrets loops.** The login keychain deletes one matching item per
+  `SecItemDelete`, measured with a service holding two secrets.
 - **One folder, one workspace.** A second workspace on the same folder, however the path is
   typed, is refused with the name of the one that has it.
 
@@ -150,8 +155,12 @@ The differentiating feature. A workspace is a project and the services that make
 - [x] Workspace list, create, edit, delete, with icon and color. A new workspace is named
       after its folder and starts on a color no other workspace uses, and any project that
       is running but not yet in a workspace is offered with a one click Add
-- [ ] Service editor: name, command, working directory, environment variables, expected port
-- [ ] Secret environment values in the Keychain, names only in SwiftData
+- [x] Service editor: name, command, working directory, environment variables, expected port.
+      A workspace's first service is filled in from its `package.json` scripts (with the
+      package manager taken from the lockfile) or `manage.py`, and the editor says so
+- [x] Secret environment values in the Keychain, names only in SwiftData. A saved secret is
+      never read back into the editor; it is kept or replaced. Proven by scanning the
+      database files for the value, and by a round trip through the real login keychain
 - [ ] Launch services Overture owns, tracking pid and process group so stopping a workspace
       never touches an unrelated process
 - [ ] Startup order and dependency graph, with cycle detection

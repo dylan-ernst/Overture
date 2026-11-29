@@ -1,18 +1,29 @@
 import Foundation
 import SwiftData
 
-/// The only code that writes workspaces. Views read through `@Query` on the same context,
-/// so a change made here shows everywhere without being passed around.
+/// The only code that writes workspaces and their services. Views read through `@Query` on
+/// the same context, so a change made here shows everywhere without being passed around.
+///
+/// Secret environment values go to `SecretStoring`, never to the database. The Keychain and
+/// the database cannot share a transaction, so secrets are written first with an undo, and
+/// the undo runs if the database save fails. Secrets a save made unnecessary are removed only
+/// after the save succeeds.
 @MainActor
 final class WorkspaceStore {
     enum StoreError: LocalizedError, Equatable {
         case invalid([WorkspaceDraft.Problem])
+        case invalidService([ServiceDraft.Problem])
         case saveFailed(String)
+        case secretFailed(String)
 
         var errorDescription: String? {
             switch self {
             case .invalid(let problems):
                 problems.map(\.message).joined(separator: " ")
+            case .invalidService(let problems):
+                problems.map(\.message).joined(separator: " ")
+            case .secretFailed(let reason):
+                "A secret could not be stored in the Keychain, so nothing was saved: \(reason)"
             case .saveFailed(let reason):
                 "The change could not be saved: \(reason)"
             }
@@ -20,10 +31,12 @@ final class WorkspaceStore {
     }
 
     private let context: ModelContext
+    private let secrets: SecretStoring
     private let activity: ActivityLog
 
-    init(context: ModelContext, activity: ActivityLog) {
+    init(context: ModelContext, secrets: SecretStoring, activity: ActivityLog) {
         self.context = context
+        self.secrets = secrets
         self.activity = activity
     }
 
@@ -83,12 +96,92 @@ final class WorkspaceStore {
     /// with `workspace == nil`.
     func delete(_ workspace: Workspace) throws {
         let name = workspace.name
+        let serviceIDs = workspace.services.map(\.serviceID)
         for service in workspace.services {
             context.delete(service)
         }
         context.delete(workspace)
         try save()
+        removeSecrets(of: serviceIDs, describedAs: "the \(name) workspace")
         activity.record(.info, "Deleted the \(name) workspace. The project folder was not touched.")
+    }
+
+    // MARK: Services
+
+    @discardableResult
+    func addService(to workspace: Workspace, from draft: ServiceDraft) throws -> WorkspaceService {
+        try validate(draft, in: workspace, editing: nil)
+
+        let service = WorkspaceService(name: draft.trimmedName, command: draft.trimmedCommand)
+        // New services start last. Reordering is the startup order slice.
+        service.startupOrder = (workspace.services.map(\.startupOrder).max() ?? -1) + 1
+        apply(draft, to: service)
+
+        let undoSecrets = try writeSecrets(of: draft, service: service.serviceID)
+        context.insert(service)
+        service.workspace = workspace
+        do {
+            try save()
+        } catch {
+            undoSecrets()
+            throw error
+        }
+
+        activity.record(.success, "Added \(service.name) to \(workspace.name).")
+        return service
+    }
+
+    func updateService(_ service: WorkspaceService, from draft: ServiceDraft) throws {
+        guard let workspace = service.workspace else {
+            throw StoreError.saveFailed("\(service.name) no longer belongs to a workspace.")
+        }
+        try validate(draft, in: workspace, editing: service)
+
+        let previousSecretKeys = Set(service.secretEnvironmentKeys)
+        let undoSecrets = try writeSecrets(of: draft, service: service.serviceID)
+        service.name = draft.trimmedName
+        service.command = draft.trimmedCommand
+        apply(draft, to: service)
+        do {
+            try save()
+        } catch {
+            undoSecrets()
+            throw error
+        }
+
+        let dropped = previousSecretKeys.subtracting(service.secretEnvironmentKeys)
+        for key in dropped.sorted() {
+            do {
+                try secrets.removeValue(for: key, service: service.serviceID)
+            } catch {
+                activity.record(.warning, "\(key) for \(service.name) is no longer used but could not be removed from the Keychain: \(error.localizedDescription)")
+            }
+        }
+        activity.record(.info, "Updated \(service.name) in \(workspace.name).")
+    }
+
+    func deleteService(_ service: WorkspaceService) throws {
+        let name = service.name
+        let id = service.serviceID
+        let workspace = service.workspace
+
+        // Nothing may keep depending on a service that is gone.
+        for sibling in workspace?.services ?? [] where sibling !== service {
+            sibling.dependencyIDs.removeAll { $0 == id }
+        }
+        context.delete(service)
+        try save()
+        removeSecrets(of: [id], describedAs: name)
+
+        let place = workspace.map { " from \($0.name)" } ?? ""
+        activity.record(.info, "Removed \(name)\(place).")
+    }
+
+    /// The other services in a workspace, for the rules about names and ports that must not repeat.
+    static func siblings(of workspace: Workspace, excluding excluded: WorkspaceService?) -> [ServiceDraft.Sibling] {
+        workspace.services
+            .filter { $0 !== excluded }
+            .map { ServiceDraft.Sibling(name: $0.name, port: $0.expectedPort) }
     }
 
     /// Projects with something running right now that no workspace covers yet, so the
@@ -111,6 +204,70 @@ final class WorkspaceStore {
     }
 
     // MARK: Private
+
+    private func validate(_ draft: ServiceDraft, in workspace: Workspace, editing service: WorkspaceService?) throws {
+        let problems = draft.problems(
+            workspaceDirectory: workspace.directoryPath,
+            siblings: Self.siblings(of: workspace, excluding: service)
+        )
+        guard problems.isEmpty else { throw StoreError.invalidService(problems) }
+    }
+
+    /// Everything except the name and command, which the callers set themselves.
+    private func apply(_ draft: ServiceDraft, to service: WorkspaceService) {
+        service.workingDirectory = draft.trimmedWorkingDirectory
+        service.expectedPort = draft.expectedPort
+
+        let environment = draft.savedEnvironment
+        service.environmentValues = Dictionary(
+            environment.filter { !$0.isSecret }.map { ($0.key, $0.value) },
+            uniquingKeysWith: { _, last in last }
+        )
+        service.secretEnvironmentKeys = environment.filter(\.isSecret).map(\.key)
+    }
+
+    /// Writes every secret the draft set a new value for, and returns how to put the Keychain
+    /// back the way it was. A write that fails part way undoes the ones before it.
+    private func writeSecrets(of draft: ServiceDraft, service: UUID) throws -> () -> Void {
+        let changed = draft.savedEnvironment.filter { $0.isSecret && !$0.keepsSavedSecret }
+        var restores: [(key: String, previous: String?)] = []
+
+        let undo = { [secrets] in
+            for restore in restores.reversed() {
+                if let previous = restore.previous {
+                    try? secrets.setValue(previous, for: restore.key, service: service)
+                } else {
+                    try? secrets.removeValue(for: restore.key, service: service)
+                }
+            }
+        }
+
+        do {
+            for entry in changed {
+                let previous = try secrets.value(for: entry.key, service: service)
+                try secrets.setValue(entry.value, for: entry.key, service: service)
+                restores.append((entry.key, previous))
+            }
+        } catch {
+            undo()
+            activity.record(.failure, "A secret could not be stored in the Keychain: \(error.localizedDescription)")
+            throw StoreError.secretFailed(error.localizedDescription)
+        }
+
+        return undo
+    }
+
+    /// Runs after the database no longer refers to these services, so a failure here leaves
+    /// an unused Keychain item, never a service with a missing secret. It says so either way.
+    private func removeSecrets(of serviceIDs: [UUID], describedAs description: String) {
+        for id in serviceIDs {
+            do {
+                try secrets.removeAll(service: id)
+            } catch {
+                activity.record(.warning, "Secrets for \(description) could not be removed from the Keychain. They are labelled \"Overture:\" in Keychain Access. \(error.localizedDescription)")
+            }
+        }
+    }
 
     private func validate(_ draft: WorkspaceDraft, editing workspace: Workspace?) throws {
         let problems = draft.problems(otherFolders: try otherFolders(excluding: workspace))

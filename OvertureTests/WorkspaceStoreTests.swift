@@ -128,7 +128,7 @@ final class WorkspaceStoreTests: XCTestCase {
         let activity = ActivityLog()
         do {
             let container = try openContainer()
-            let store = WorkspaceStore(context: container.mainContext, activity: activity)
+            let store = WorkspaceStore(context: container.mainContext, secrets: MemorySecretStore(), activity: activity)
             var draft = WorkspaceDraft(folder: folder("Mint-Theory"), tone: .purple)
             draft.symbolName = "music.note"
             draft.name = "  Mint Theory  "
@@ -148,7 +148,7 @@ final class WorkspaceStoreTests: XCTestCase {
     func testUpdateIsWrittenToDisk() throws {
         do {
             let container = try openContainer()
-            let store = WorkspaceStore(context: container.mainContext, activity: ActivityLog())
+            let store = WorkspaceStore(context: container.mainContext, secrets: MemorySecretStore(), activity: ActivityLog())
             let workspace = try store.create(from: WorkspaceDraft(folder: folder("Mint-Theory"), tone: .blue))
 
             var draft = WorkspaceDraft(editing: workspace)
@@ -167,7 +167,7 @@ final class WorkspaceStoreTests: XCTestCase {
     @MainActor
     func testEditingAWorkspaceDoesNotCollideWithItsOwnFolder() throws {
         let container = try openContainer()
-        let store = WorkspaceStore(context: container.mainContext, activity: ActivityLog())
+        let store = WorkspaceStore(context: container.mainContext, secrets: MemorySecretStore(), activity: ActivityLog())
         let workspace = try store.create(from: WorkspaceDraft(folder: folder("Lift"), tone: .blue))
 
         var draft = WorkspaceDraft(editing: workspace)
@@ -178,7 +178,7 @@ final class WorkspaceStoreTests: XCTestCase {
     @MainActor
     func testASecondWorkspaceOnTheSameFolderIsRefused() throws {
         let container = try openContainer()
-        let store = WorkspaceStore(context: container.mainContext, activity: ActivityLog())
+        let store = WorkspaceStore(context: container.mainContext, secrets: MemorySecretStore(), activity: ActivityLog())
         try store.create(from: WorkspaceDraft(folder: folder("Lift"), tone: .blue))
 
         XCTAssertThrowsError(try store.create(from: WorkspaceDraft(folder: folder("Lift") + "/", tone: .red))) { error in
@@ -190,7 +190,7 @@ final class WorkspaceStoreTests: XCTestCase {
     @MainActor
     func testAnInvalidDraftIsNeverWritten() throws {
         let container = try openContainer()
-        let store = WorkspaceStore(context: container.mainContext, activity: ActivityLog())
+        let store = WorkspaceStore(context: container.mainContext, secrets: MemorySecretStore(), activity: ActivityLog())
         XCTAssertThrowsError(try store.create(from: WorkspaceDraft(folder: folder("Missing"), tone: .blue)))
         XCTAssertEqual(try store.workspaces().count, 0)
     }
@@ -199,7 +199,7 @@ final class WorkspaceStoreTests: XCTestCase {
     func testDeleteRemovesTheWorkspaceAndItsServicesButNotTheFolder() throws {
         do {
             let container = try openContainer()
-            let store = WorkspaceStore(context: container.mainContext, activity: ActivityLog())
+            let store = WorkspaceStore(context: container.mainContext, secrets: MemorySecretStore(), activity: ActivityLog())
             let keep = try store.create(from: WorkspaceDraft(folder: folder("Lift"), tone: .blue))
             let doomed = try store.create(from: WorkspaceDraft(folder: folder("Mint-Theory"), tone: .teal))
             doomed.services = [WorkspaceService(name: "Vite", command: "npm run dev", expectedPort: 5173)]
@@ -220,7 +220,7 @@ final class WorkspaceStoreTests: XCTestCase {
     @MainActor
     func testNextToneSkipsColorsAlreadyInUse() throws {
         let container = try openContainer()
-        let store = WorkspaceStore(context: container.mainContext, activity: ActivityLog())
+        let store = WorkspaceStore(context: container.mainContext, secrets: MemorySecretStore(), activity: ActivityLog())
         try store.create(from: WorkspaceDraft(folder: folder("Lift"), tone: .blue))
         XCTAssertEqual(try store.nextTone(), .teal)
     }

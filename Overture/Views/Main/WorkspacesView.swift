@@ -7,7 +7,9 @@ struct WorkspacesView: View {
     @Query(sort: \Workspace.createdAt) private var workspaces: [Workspace]
 
     @State private var editor: WorkspaceEditorTarget?
+    @State private var serviceEditor: ServiceEditorTarget?
     @State private var pendingDeletion: Workspace?
+    @State private var pendingServiceDeletion: WorkspaceService?
     @State private var errorMessage: String?
 
     /// Running projects not yet in a workspace. Offered first, so the usual way to make one
@@ -27,6 +29,25 @@ struct WorkspacesView: View {
         }
         .sheet(item: $editor) { target in
             WorkspaceEditorSheet(target: target, store: environment.workspaces)
+        }
+        .sheet(item: $serviceEditor) { target in
+            ServiceEditorSheet(target: target, store: environment.workspaces)
+        }
+        .confirmationDialog(
+            "Remove \(pendingServiceDeletion?.name ?? "") from the workspace?",
+            isPresented: Binding(
+                get: { pendingServiceDeletion != nil },
+                set: { if !$0 { pendingServiceDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingServiceDeletion
+        ) { service in
+            Button("Remove Service", role: .destructive) { deleteService(service) }
+            Button("Cancel", role: .cancel) {}
+        } message: { service in
+            Text(service.secretEnvironmentKeys.isEmpty
+                ? "Its command and settings are removed from Overture."
+                : "Its command, settings and Keychain secrets are removed from Overture.")
         }
         .confirmationDialog(
             "Delete the \(pendingDeletion?.name ?? "") workspace?",
@@ -92,16 +113,15 @@ struct WorkspacesView: View {
                         suggestionsCard
                     }
 
-                    if !workspaces.isEmpty {
-                        VStack(spacing: 2) {
-                            ForEach(workspaces) { workspace in
-                                WorkspaceRow(
-                                    workspace: workspace,
-                                    onEdit: { editor = .edit(workspace) },
-                                    onDelete: { pendingDeletion = workspace }
-                                )
-                            }
-                        }
+                    ForEach(workspaces) { workspace in
+                        WorkspaceCard(
+                            workspace: workspace,
+                            onEdit: { editor = .edit(workspace) },
+                            onDelete: { pendingDeletion = workspace },
+                            onAddService: { openNewService(in: workspace) },
+                            onEditService: { serviceEditor = .edit($0) },
+                            onDeleteService: { pendingServiceDeletion = $0 }
+                        )
                     }
 
                     phaseNote
@@ -144,7 +164,7 @@ struct WorkspacesView: View {
     /// Says what this screen cannot do yet, rather than leaving the user to look for it.
     private var phaseNote: some View {
         Label(
-            "Adding services and starting a workspace come next. For now a workspace holds its folder, icon and color.",
+            "Starting and stopping a workspace comes next. For now a workspace holds its services and what they need to run.",
             systemImage: "info.circle"
         )
         .font(Theme.Typography.rowSubtitle)
@@ -162,7 +182,7 @@ struct WorkspacesView: View {
 
     private func deletionMessage(for workspace: Workspace) -> String {
         let services = workspace.services.count
-        let servicePart = services == 0 ? "" : " and its \(services) \(services == 1 ? "service" : "services")"
+        let servicePart = services == 0 ? "" : " and its \(services) \(services == 1 ? "service" : "services"), with any Keychain secrets,"
         return "This removes the workspace\(servicePart) from Overture. The project folder and its files are not touched."
     }
 
@@ -173,6 +193,25 @@ struct WorkspacesView: View {
             editor = .new(WorkspaceDraft(folder: folder, tone: try environment.workspaces.nextTone()))
         } catch {
             errorMessage = "Workspaces could not be read: \(error.localizedDescription)"
+        }
+    }
+
+    /// A workspace's first service starts from what its folder says about how it runs, so
+    /// adding Lift's dev server is a check and a click rather than typing.
+    private func openNewService(in workspace: Workspace) {
+        if workspace.services.isEmpty,
+           let suggestion = ServiceSuggester().suggestion(forFolder: workspace.directoryPath) {
+            serviceEditor = .new(workspace, ServiceDraft(suggestion: suggestion), source: suggestion.source)
+        } else {
+            serviceEditor = .new(workspace, ServiceDraft(), source: nil)
+        }
+    }
+
+    private func deleteService(_ service: WorkspaceService) {
+        do {
+            try environment.workspaces.deleteService(service)
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -195,94 +234,5 @@ enum WorkspaceEditorTarget: Identifiable {
         case .new: "new"
         case .edit(let workspace): "edit-\(workspace.persistentModelID.hashValue)"
         }
-    }
-}
-
-private struct WorkspaceRow: View {
-    let workspace: Workspace
-    let onEdit: () -> Void
-    let onDelete: () -> Void
-
-    @State private var isHovering = false
-
-    /// Checked on every draw rather than stored, because the folder can be moved or deleted
-    /// in Finder at any time. One `stat` per row is cheap.
-    private var folderExists: Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: workspace.directoryPath, isDirectory: &isDirectory)
-            && isDirectory.boolValue
-    }
-
-    var body: some View {
-        HStack(spacing: Theme.Spacing.medium) {
-            ServiceIconTile(symbolName: workspace.symbolName, tone: workspace.tone, size: 32)
-
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: Theme.Spacing.small) {
-                    Text(workspace.name)
-                        .font(Theme.Typography.rowTitle)
-                        .lineLimit(1)
-
-                    if !folderExists {
-                        TechnologyTag(name: "Folder not found", tone: .orange)
-                            .help("Nothing is at \(abbreviatedPath) any more. Edit the workspace to choose where it moved.")
-                    }
-                }
-
-                Text("\(abbreviatedPath)  ·  \(serviceSummary)")
-                    .font(Theme.Typography.rowSubtitle)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Spacer(minLength: Theme.Spacing.small)
-
-            HStack(spacing: Theme.Spacing.tight) {
-                RowIconButton(symbolName: "folder", help: "Open the project folder in Finder", action: openFolder)
-                    .disabled(!folderExists)
-                RowIconButton(symbolName: "pencil", help: "Edit workspace", action: onEdit)
-                RowIconButton(symbolName: "trash", help: "Delete workspace", tone: .red, action: onDelete)
-            }
-            .opacity(isHovering ? 1 : 0)
-            .animation(Theme.Motion.standard, value: isHovering)
-        }
-        .padding(.horizontal, Theme.Spacing.small)
-        .padding(.vertical, Theme.Spacing.small)
-        .background {
-            RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous)
-                .fill(Color.primary.opacity(isHovering ? 0.06 : 0))
-        }
-        .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
-        .animation(Theme.Motion.standard, value: isHovering)
-        .onTapGesture(count: 2, perform: onEdit)
-        .contextMenu {
-            Button("Edit Workspace", action: onEdit)
-            Button("Open Project Folder", action: openFolder)
-                .disabled(!folderExists)
-            Button("Copy Project Path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(workspace.directoryPath, forType: .string)
-            }
-            Divider()
-            Button("Delete Workspace", role: .destructive, action: onDelete)
-        }
-    }
-
-    private var abbreviatedPath: String {
-        (workspace.directoryPath as NSString).abbreviatingWithTildeInPath
-    }
-
-    private var serviceSummary: String {
-        switch workspace.services.count {
-        case 0: "No services yet"
-        case 1: "1 service"
-        default: "\(workspace.services.count) services"
-        }
-    }
-
-    private func openFolder() {
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: workspace.directoryPath)])
     }
 }

@@ -159,34 +159,15 @@ struct WorkspaceEditorSheet: View {
         }
     }
 
-    /// Cancel on Escape, save on Return. The save button says why it is unavailable rather
-    /// than only greying out.
     private var footer: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-            if let saveError {
-                Label(saveError, systemImage: "xmark.octagon")
-                    .font(Theme.Typography.rowSubtitle)
-                    .foregroundStyle(Color(tone: .red))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack {
-                if let blocker = problems.first, problems.allSatisfy(Self.isMissingField) {
-                    note(blocker.message)
-                }
-
-                Spacer()
-
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-
-                Button(isNew ? "Create Workspace" : "Save") { save() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!problems.isEmpty)
-            }
-        }
-        .padding(.horizontal, Theme.Spacing.section)
-        .padding(.bottom, Theme.Spacing.large)
+        SheetFooter(
+            errorMessage: saveError,
+            quietNote: problems.first(where: Self.isMissingField)?.message,
+            primaryTitle: isNew ? "Create Workspace" : "Save",
+            isPrimaryEnabled: problems.isEmpty,
+            onCancel: { dismiss() },
+            onPrimary: save
+        )
     }
 
     // MARK: Pieces
