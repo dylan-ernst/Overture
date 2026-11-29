@@ -45,7 +45,7 @@ View (SwiftUI)
 
 ```
 Overture/
-  App/            OvertureApp, AppEnvironment, AppSettings, ActivityLog, AppActivationController
+  App/            OvertureApp, AppDelegate, AppEnvironment, AppSettings, ActivityLog, AppActivationController
   Models/         ListeningPort, SystemProcess, DevService, DetectedFramework, PortConflict,
                   SystemSnapshot, Workspace, WorkspaceService
   Services/
@@ -58,7 +58,7 @@ Overture/
   ViewModels/     ScanCoordinator, ServiceActions, ServiceFilter, Ports/Processes/MenuBar models
   DesignSystem/   Theme, Formatters, Components/
   Views/
-    MenuBar/      MenuBarLabel, MenuBarContentView
+    MenuBar/      StatusItemController, MenuBarContentView
     Main/         MainWindowView, MainSection, Overview, Ports, Processes, Settings, PlannedSection
     Shared/       ServiceRow, TerminationConfirmation
 OvertureTests/     parsing, detection, safety, scanner, persistence, live system integration

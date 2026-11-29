@@ -3,38 +3,22 @@ import SwiftUI
 
 @main
 struct OvertureApp: App {
-    @State private var environment: AppEnvironment
-
-    init() {
-        let environment = AppEnvironment.live()
-        environment.start()
-        _environment = State(initialValue: environment)
-    }
+    // The menu bar item is an AppKit `NSStatusItem` with an `NSPopover`, owned by the
+    // delegate, so the only SwiftUI scene is the main window.
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        MenuBarExtra {
-            MenuBarContentView(environment: environment)
-        } label: {
-            MenuBarLabel(viewModel: MenuBarViewModel(
-                coordinator: environment.coordinator,
-                settings: environment.settings
-            ))
-        }
-        .menuBarExtraStyle(.window)
-
         Window("Overture", id: MainWindowView.windowID) {
-            MainWindowView(environment: environment)
+            MainWindowView(environment: appDelegate.environment)
                 .frame(
                     minWidth: Theme.Size.minimumWindowWidth,
                     minHeight: Theme.Size.minimumWindowHeight
                 )
-                .preferredColorScheme(environment.settings.appearance.colorScheme)
-                .onAppear { AppActivationController.windowDidOpen() }
-                .onDisappear { AppActivationController.windowDidClose() }
+                .preferredColorScheme(appDelegate.environment.settings.appearance.colorScheme)
         }
-        .modelContainer(environment.modelContainer)
-        // The band and its centred window controls come from the empty unified toolbar
-        // that `TitlebarControls` installs.
+        .modelContainer(appDelegate.environment.modelContainer)
+        // The unified toolbar is what grows the band and centres the window controls in it.
+        // The page title is its one item, so the system title stays hidden.
         .windowToolbarStyle(.unified(showsTitle: false))
         .defaultSize(width: 1_020, height: 640)
     }

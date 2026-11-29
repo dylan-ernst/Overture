@@ -1,15 +1,18 @@
 import SwiftUI
 
-/// The dropdown. Compact by design: search, what is running, and the few actions worth
-/// having one click away. Everything else lives in the main window.
+/// The popover's content. Compact by design: search, what is running, and the few actions
+/// worth having one click away. Everything else lives in the main window.
 struct MenuBarContentView: View {
     let environment: AppEnvironment
+    /// Closes the popover and promotes the app before the window opens, both AppKit jobs.
+    let willOpenMainWindow: () -> Void
 
     @State private var viewModel: MenuBarViewModel
     @Environment(\.openWindow) private var openWindow
 
-    init(environment: AppEnvironment) {
+    init(environment: AppEnvironment, willOpenMainWindow: @escaping () -> Void) {
         self.environment = environment
+        self.willOpenMainWindow = willOpenMainWindow
         _viewModel = State(
             initialValue: MenuBarViewModel(
                 coordinator: environment.coordinator,
@@ -132,8 +135,8 @@ struct MenuBarContentView: View {
     }
 
     private func openMainWindow() {
+        willOpenMainWindow()
         openWindow(id: MainWindowView.windowID)
-        AppActivationController.windowDidOpen()
     }
 }
 
