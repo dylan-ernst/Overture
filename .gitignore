@@ -20,3 +20,6 @@ xcuserdata/
 
 # Local tooling
 *.log
+
+# Brand kit (local only)
+/brandkit/
