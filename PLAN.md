@@ -184,7 +184,7 @@ The differentiating feature. A workspace is a project and the services that make
 - [ ] Live log capture per service, standard output and error separated, bounded retention
 - [ ] Logs screen: search, filter, follow, pause follow, copy, export
 - [ ] Workspace status in the dropdown and on the overview
-- [ ] Remove the Ports and Processes screens. The Overview already covers them (service cards, port conflicts, and the hidden ports footer that reveals everything). Update the sidebar, the routing and the two Ports screen mentions below
+- [ ] Remove the Processes screen. The Overview covers the services that matter, and the screen had no Stop or CPU sort. Ports stays. Update the sidebar and the routing
 
 ## Phase 3: Integrations
 
