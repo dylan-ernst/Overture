@@ -56,11 +56,11 @@ Overture/
                   ProcessControlling, SignalProcessController, CriticalProcessGuard
     Detection/    FrameworkDetecting, FrameworkDetector, FrameworkSignature
     SystemScanner (joins ports, processes and detection into one snapshot)
-  ViewModels/     ScanCoordinator, ServiceActions, ServiceFilter, ServiceRunner, WorkspaceStore, Ports/Processes/MenuBar models
+  ViewModels/     ScanCoordinator, ServiceActions, ServiceFilter, ServiceRunner, WorkspaceStore, Ports/MenuBar models
   DesignSystem/   Theme, Formatters, Components/
   Views/
     MenuBar/      StatusItemController, MenuBarContentView
-    Main/         MainWindowView, MainSection, Overview, Ports, Processes, Settings, PlannedSection
+    Main/         MainWindowView, MainSection, Overview, Ports, Settings, PlannedSection
     Shared/       ServiceRow, TerminationConfirmation
 OvertureTests/     parsing, detection, safety, scanner, persistence, live system integration
 ```
@@ -184,7 +184,7 @@ The differentiating feature. A workspace is a project and the services that make
 - [ ] Live log capture per service, standard output and error separated, bounded retention
 - [ ] Logs screen: search, filter, follow, pause follow, copy, export
 - [ ] Workspace status in the dropdown and on the overview
-- [ ] Remove the Processes screen. The Overview covers the services that matter, and the screen had no Stop or CPU sort. Ports stays. Update the sidebar and the routing
+- [x] Remove the Processes screen. The Overview covers the services that matter, and the screen had no Stop or CPU sort. Ports stays. Update the sidebar and the routing
 
 ## Phase 3: Integrations
 

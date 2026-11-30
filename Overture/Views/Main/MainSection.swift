@@ -6,7 +6,6 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
     case overview
     case workspaces
     case ports
-    case processes
     case docker
     case homebrew
     case logs
@@ -19,7 +18,6 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
         case .overview: "Overview"
         case .workspaces: "Workspaces"
         case .ports: "Ports"
-        case .processes: "Processes"
         case .docker: "Docker"
         case .homebrew: "Homebrew"
         case .logs: "Logs"
@@ -32,7 +30,6 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
         case .overview: "square.grid.2x2"
         case .workspaces: "folder"
         case .ports: "point.3.connected.trianglepath.dotted"
-        case .processes: "list.bullet.rectangle"
         case .docker: "shippingbox"
         case .homebrew: "mug"
         case .logs: "text.alignleft"
@@ -43,7 +40,7 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
     /// Nil when the section is live today.
     var plannedPhase: Int? {
         switch self {
-        case .overview, .workspaces, .ports, .processes, .settings: nil
+        case .overview, .workspaces, .ports, .settings: nil
         case .logs: 2
         case .docker, .homebrew: 3
         }

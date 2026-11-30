@@ -177,8 +177,6 @@ struct MainWindowView: View {
             OverviewView(environment: environment, selection: $selection)
         case .ports:
             PortsView(environment: environment)
-        case .processes:
-            ProcessesView(environment: environment)
         case .settings:
             SettingsView(settings: environment.settings, coordinator: environment.coordinator)
         case .workspaces:
