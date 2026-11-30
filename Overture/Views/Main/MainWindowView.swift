@@ -139,6 +139,12 @@ struct MainWindowView: View {
         // already keeps the first section header clear of it.
         .safeAreaInset(edge: .bottom) {
             SidebarFooter(coordinator: environment.coordinator)
+                // A background takes no space, so the footer and the list keep their exact
+                // layout; the guide stands the watermark on the footer's top edge.
+                .background(alignment: .top) {
+                    SidebarWatermark()
+                        .alignmentGuide(.top) { $0[.bottom] }
+                }
         }
     }
 
@@ -213,6 +219,29 @@ struct MainWindowView: View {
         .labelStyle(.iconOnly)
         .help("Scan ports and processes again")
         .disabled(environment.coordinator.isRefreshing)
+    }
+}
+
+/// The conductor silhouette above the footer. Decoration only: it takes no clicks and is
+/// hidden from VoiceOver.
+///
+/// A template image tinted with the primary label colour, so it is black in light mode and
+/// white in dark mode, and kept faint enough to sit under the navigation.
+struct SidebarWatermark: View {
+    private static let opacity = 0.1
+
+    var body: some View {
+        Image("SidebarWatermark")
+            .resizable()
+            .scaledToFit()
+            .foregroundStyle(.primary)
+            .opacity(Self.opacity)
+            .padding(.horizontal, Theme.Spacing.medium)
+            // Width comes from the sidebar and height follows it, so the silhouette scales
+            // with the column instead of being squeezed to the footer's height.
+            .fixedSize(horizontal: false, vertical: true)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
