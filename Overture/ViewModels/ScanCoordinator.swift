@@ -11,6 +11,9 @@ final class ScanCoordinator {
     private(set) var snapshot: SystemSnapshot = .empty
     private(set) var isRefreshing = false
     private(set) var lastErrorMessage: String?
+    /// Recent CPU readings per service, filled by the same loop as the snapshot so the two
+    /// always describe the same scans.
+    private(set) var cpuHistory = CPUHistory()
 
     private let scanner: SystemScanning
     private let settings: AppSettings
@@ -117,6 +120,7 @@ final class ScanCoordinator {
             let next = try await scanner.scan()
             recordChanges(from: snapshot, to: next)
             snapshot = next
+            cpuHistory.record(next.services)
             lastErrorMessage = nil
         } catch {
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

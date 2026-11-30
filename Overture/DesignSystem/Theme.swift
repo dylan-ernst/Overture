@@ -49,6 +49,25 @@ enum Theme {
         static let toolbarGlyph: CGFloat = 16
     }
 
+    /// The overview dashboard's compact cards and grid.
+    enum Overview {
+        static let pagePadding: CGFloat = 20
+        static let sectionSpacing: CGFloat = 20
+        static let cardPadding: CGFloat = 11
+        static let cardRadius: CGFloat = 11
+        static let gridSpacing: CGFloat = 12
+        /// Narrowest a service card gets before the grid drops a column: two columns at the
+        /// default window, one with a narrow detail pane, three on a wide window.
+        static let minimumColumnWidth: CGFloat = 290
+        static let maximumColumns = 3
+        static let iconTile: CGFloat = 30
+        static let actionHeight: CGFloat = 26
+        /// Wide enough for "100.0%", so every card's sparkline starts at the same x.
+        static let cpuValueWidth: CGFloat = 42
+        static let sparklineWidth: CGFloat = 28
+        static let sparklineHeight: CGFloat = 10
+    }
+
     enum Typography {
         static let rowTitle = Font.system(size: 13, weight: .medium)
         static let rowSubtitle = Font.system(size: 11, weight: .regular)
@@ -58,6 +77,16 @@ enum Theme {
         static let cardCaption = Font.system(size: 11, weight: .regular)
         static let tag = Font.system(size: 9, weight: .semibold)
         static let headerTitle = Font.system(size: 13, weight: .semibold)
+
+        static let overviewHeading = Font.system(size: 15, weight: .semibold)
+        static let overviewCount = Font.system(size: 13, weight: .regular).monospacedDigit()
+        static let statLabel = Font.system(size: 12, weight: .regular)
+        static let statValue = Font.system(size: 20, weight: .semibold).monospacedDigit()
+        static let serviceCardTitle = Font.system(size: 15, weight: .medium)
+        static let serviceCardDetail = Font.system(size: 12, weight: .regular).monospacedDigit()
+        static let serviceCardMetric = Font.system(size: 11.5, weight: .regular).monospacedDigit()
+        static let serviceCardAction = Font.system(size: 12, weight: .medium)
+        static let activityRow = Font.system(size: 12, weight: .regular)
 
         static let popoverTitle = Font.system(size: 18, weight: .bold)
         static let popoverSubtitle = Font.system(size: 12, weight: .regular)

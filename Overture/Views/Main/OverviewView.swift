@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 struct OverviewView: View {
@@ -5,6 +6,7 @@ struct OverviewView: View {
     @Binding var selection: MainSection
 
     @State private var viewModel: OverviewViewModel
+    @Query(sort: \Workspace.createdAt) private var workspaces: [Workspace]
 
     init(environment: AppEnvironment, selection: Binding<MainSection>) {
         self.environment = environment
@@ -12,13 +14,16 @@ struct OverviewView: View {
         _viewModel = State(initialValue: OverviewViewModel(
             coordinator: environment.coordinator,
             settings: environment.settings,
-            activity: environment.activity
+            activity: environment.activity,
+            runner: environment.runner
         ))
     }
 
     var body: some View {
+        let cards = viewModel.cards(for: workspaces)
+
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Spacing.large) {
+            VStack(alignment: .leading, spacing: Theme.Overview.sectionSpacing) {
                 if let message = viewModel.lastErrorMessage {
                     failureCard(message)
                 }
@@ -26,10 +31,10 @@ struct OverviewView: View {
                 if !viewModel.conflicts.isEmpty {
                     conflictsCard
                 }
-                runningCard
-                activityCard
+                servicesSection(cards)
+                activitySection
             }
-            .padding(Theme.Spacing.section)
+            .padding(Theme.Overview.pagePadding)
         }
         .scrollIndicators(.never)
         .safeAreaInset(edge: .bottom) {
@@ -66,30 +71,34 @@ struct OverviewView: View {
     // MARK: Tiles
 
     private var tiles: some View {
-        HStack(spacing: Theme.Spacing.medium) {
+        HStack(spacing: Theme.Overview.gridSpacing) {
             StatTile(
+                label: "Services",
                 value: number(viewModel.services.count),
-                caption: viewModel.services.count == 1 ? "development service" : "development services",
                 symbolName: "point.3.connected.trianglepath.dotted",
-                tone: .blue
+                tone: .blue,
+                help: "Development services listening right now"
             )
             StatTile(
+                label: "Projects",
                 value: number(viewModel.projectCount),
-                caption: viewModel.projectCount == 1 ? "project" : "projects",
-                symbolName: "folder.fill",
-                tone: .purple
+                symbolName: "folder",
+                tone: .purple,
+                help: "Distinct projects behind those services"
             )
             StatTile(
+                label: "CPU",
                 value: measurement(Format.cpu(viewModel.totalCPUPercent)),
-                caption: "CPU across services",
                 symbolName: "cpu",
-                tone: viewModel.totalCPUPercent > 100 ? .orange : .green
+                tone: viewModel.totalCPUPercent > 100 ? .orange : .green,
+                help: "CPU across every service, as a share of one core"
             )
             StatTile(
+                label: "Memory",
                 value: measurement(Format.memory(viewModel.totalMemoryBytes)),
-                caption: "memory across services",
                 symbolName: "memorychip",
-                tone: .teal
+                tone: .teal,
+                help: "Memory in use across every service"
             )
         }
     }
@@ -134,62 +143,131 @@ struct OverviewView: View {
         }
     }
 
-    @ViewBuilder
-    private var runningCard: some View {
-        Card(title: "Running now", systemImage: "bolt.fill") {
+    // MARK: Services
+
+    private func servicesSection(_ cards: [OverviewCard]) -> some View {
+        let visible = viewModel.visibleCards(from: cards)
+
+        return VStack(alignment: .leading, spacing: Theme.Spacing.medium) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.small) {
+                Text(servicesTitle(cards))
+                    .font(Theme.Typography.overviewHeading)
+                if viewModel.hasScanned {
+                    Text("\(visible.count)")
+                        .font(Theme.Typography.overviewCount)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                filterMenu
+            }
+
             if !viewModel.hasScanned {
                 caption("Reading the machine for the first time.")
-            } else if viewModel.services.isEmpty {
+            } else if cards.isEmpty {
                 caption("No development server is listening. Start one and it appears here within a refresh.")
+            } else if visible.isEmpty {
+                caption(viewModel.filter == .stopped ? "Nothing is stopped." : "Nothing is running.")
             } else {
-                VStack(spacing: Theme.Spacing.hairline) {
-                    ForEach(viewModel.highlights) { service in
-                        ServiceRow(
-                            service: service,
-                            isConflicted: viewModel.conflicts.contains { $0.port == service.port },
-                            style: .full,
-                            actions: environment.actions
-                        )
-                    }
-                }
-
-                if viewModel.overflowCount > 0 {
-                    Button("See all \(viewModel.services.count) services") { selection = .ports }
-                        .buttonStyle(.link)
-                        .font(Theme.Typography.rowSubtitle)
-                        .padding(.top, Theme.Spacing.tight)
-                }
+                serviceGrid(visible)
             }
         }
     }
 
-    @ViewBuilder
-    private var activityCard: some View {
-        Card(title: "Recent activity", systemImage: "clock.arrow.circlepath") {
-            if viewModel.events.isEmpty {
-                caption("Nothing has happened yet this session.")
-            } else {
-                VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+    /// "Running services" until a stopped workspace service is on the grid, so the title is
+    /// never wrong about what is under it.
+    private func servicesTitle(_ cards: [OverviewCard]) -> String {
+        switch viewModel.filter {
+        case .running: "Running services"
+        case .stopped: "Stopped services"
+        case .all: cards.allSatisfy(\.status.isUp) ? "Running services" : "Services"
+        }
+    }
+
+    private var filterMenu: some View {
+        Menu {
+            Picker("Show", selection: Bindable(viewModel).filter) {
+                ForEach(ServiceStatusFilter.allCases) { filter in
+                    Text(filter.title).tag(filter)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Text(viewModel.filter.title)
+                .font(Theme.Typography.statLabel)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .foregroundStyle(.secondary)
+        .help("Choose which services to show")
+    }
+
+    private func serviceGrid(_ cards: [OverviewCard]) -> some View {
+        let controls = ServiceControls(environment: environment, workspaces: workspaces)
+        let conflictedPorts = Set(viewModel.conflicts.map(\.port))
+
+        return ServiceCardGrid {
+            ForEach(cards) { card in
+                OverviewServiceCard(
+                    card: card,
+                    cpuHistory: viewModel.cpuHistory(for: card),
+                    url: card.live.flatMap { environment.actions.url(for: $0) },
+                    isConflicted: card.port.map(conflictedPorts.contains) ?? false,
+                    isExpanded: viewModel.isExpanded(card),
+                    actions: environment.actions,
+                    onToggle: {
+                        withAnimation(Theme.Motion.standard) { viewModel.toggleExpanded(card) }
+                    },
+                    onStart: controls.startAction(for: card.workspaceServiceID),
+                    onStop: controls.stopAction(live: card.live, workspaceServiceID: card.workspaceServiceID)
+                )
+            }
+        }
+        // A card arriving or leaving slides the others to their new places rather than
+        // jumping. Keyed on the ids alone, so a scan that only changes numbers animates nothing.
+        .animation(Theme.Motion.standard, value: cards.map(\.id))
+    }
+
+    // MARK: Activity
+
+    private var activitySection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.medium) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.medium) {
+                Text("Recent activity")
+                    .font(Theme.Typography.overviewHeading)
+                Spacer()
+                if viewModel.hasMoreActivity {
+                    Button(viewModel.showsAllActivity ? "Show less" : "View all") {
+                        withAnimation(Theme.Motion.standard) { viewModel.showsAllActivity.toggle() }
+                    }
+                    .buttonStyle(.link)
+                    .font(Theme.Typography.statLabel)
+                    .help(viewModel.showsAllActivity
+                        ? "Show only the latest \(OverviewViewModel.activityLimit)"
+                        : "Show all \(viewModel.events.count + viewModel.olderEventCount) entries")
+                }
+                if !viewModel.events.isEmpty {
+                    Button("Clear") { viewModel.clearActivity() }
+                        .buttonStyle(.link)
+                        .font(Theme.Typography.statLabel)
+                        .help("Clear the activity list")
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                if viewModel.events.isEmpty {
+                    caption("Nothing has happened yet this session.")
+                        .padding(.horizontal, Theme.Spacing.medium)
+                        .padding(.vertical, Theme.Spacing.medium)
+                } else {
                     ForEach(viewModel.events) { event in
                         activityRow(event)
                     }
                 }
-
-                HStack(spacing: Theme.Spacing.small) {
-                    if viewModel.olderEventCount > 0 {
-                        Text("\(viewModel.olderEventCount) older \(viewModel.olderEventCount == 1 ? "entry" : "entries") not shown")
-                            .font(Theme.Typography.rowSubtitle)
-                            .foregroundStyle(.tertiary)
-                    }
-
-                    Spacer()
-
-                    Button("Clear") { viewModel.clearActivity() }
-                        .buttonStyle(.link)
-                        .font(Theme.Typography.rowSubtitle)
-                }
-                .padding(.top, Theme.Spacing.tight)
             }
+            .padding(.vertical, Theme.Spacing.tight)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface(cornerRadius: Theme.Overview.cardRadius)
         }
     }
 
@@ -198,18 +276,25 @@ struct OverviewView: View {
             Image(systemName: event.kind.symbolName)
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(Color(tone: event.kind.tone))
-                .frame(width: 12)
+                .frame(width: 14)
+                .accessibilityHidden(true)
 
             Text(event.message)
-                .font(Theme.Typography.rowSubtitle)
-                .lineLimit(2)
+                .font(Theme.Typography.activityRow)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(event.message)
 
-            Spacer(minLength: Theme.Spacing.small)
+            Spacer(minLength: Theme.Spacing.medium)
 
             Text(Format.relative(event.date))
-                .font(Theme.Typography.metric)
-                .foregroundStyle(.tertiary)
+                .font(Theme.Typography.activityRow.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .help(event.date.formatted(date: .abbreviated, time: .standard))
         }
+        .padding(.horizontal, Theme.Spacing.medium)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
     }
 
     private func caption(_ text: String) -> some View {

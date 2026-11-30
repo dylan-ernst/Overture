@@ -8,20 +8,32 @@ import Observation
 @MainActor
 @Observable
 final class OverviewViewModel {
-    /// How many services the running card lists before it hands off to the Ports screen.
-    nonisolated static let highlightLimit = 5
-
     /// How many activity entries the card shows. The log itself keeps more.
     nonisolated static let activityLimit = 8
 
     private let coordinator: ScanCoordinator
     private let settings: AppSettings
     private let activity: ActivityLog
+    private let runner: ServiceRunner?
 
-    init(coordinator: ScanCoordinator, settings: AppSettings, activity: ActivityLog) {
+    /// Which cards the grid shows.
+    var filter: ServiceStatusFilter = .all
+    /// Card ids the user opened. Kept by id, so a scan that changes a card's numbers, or
+    /// moves it, never closes it.
+    var expandedCards: Set<String> = []
+    /// The activity card shows the latest few until the user asks for the rest.
+    var showsAllActivity = false
+
+    init(
+        coordinator: ScanCoordinator,
+        settings: AppSettings,
+        activity: ActivityLog,
+        runner: ServiceRunner? = nil
+    ) {
         self.coordinator = coordinator
         self.settings = settings
         self.activity = activity
+        self.runner = runner
     }
 
     var services: [DevService] { coordinator.visibleServices }
@@ -49,35 +61,65 @@ final class OverviewViewModel {
 
     var totalMemoryBytes: UInt64 { services.reduce(0) { $0 + $1.residentMemoryBytes } }
 
-    var highlights: [DevService] { Self.highlights(from: services) }
+    /// Every card before the filter: what is listening, plus workspace services that are
+    /// stopped but can be started again.
+    func cards(for workspaces: [Workspace]) -> [OverviewCard] {
+        let summaries = workspaces.map { workspace in
+            WorkspaceSummary(
+                id: workspace.directoryPath,
+                name: workspace.name,
+                directory: workspace.directoryPath,
+                symbolName: workspace.symbolName,
+                faviconURL: workspace.shownFaviconURL,
+                tone: workspace.tone,
+                services: workspace.orderedServices.map { service in
+                    WorkspaceSummary.Service(
+                        id: service.serviceID,
+                        name: service.name,
+                        expectedPort: service.expectedPort,
+                        state: runner?.state(of: service)
+                    )
+                }
+            )
+        }
+        let groups = ServiceGrouping.groups(workspaces: summaries, live: services)
+        return OverviewCards.cards(from: groups) { FaviconCache.shared.favicon(in: $0) }
+    }
 
-    /// Services the running card did not have room for.
-    var overflowCount: Int { max(0, services.count - highlights.count) }
+    func visibleCards(from cards: [OverviewCard]) -> [OverviewCard] {
+        cards.filter(filter.includes)
+    }
 
-    var events: [ActivityEvent] { Array(activity.events.prefix(Self.activityLimit)) }
+    func isExpanded(_ card: OverviewCard) -> Bool {
+        expandedCards.contains(card.id)
+    }
 
-    var olderEventCount: Int { max(0, activity.events.count - Self.activityLimit) }
+    func toggleExpanded(_ card: OverviewCard) {
+        if expandedCards.contains(card.id) {
+            expandedCards.remove(card.id)
+        } else {
+            expandedCards.insert(card.id)
+        }
+    }
 
-    func clearActivity() { activity.clear() }
+    /// Real readings from the scan loop, oldest first. Empty for a card with no process.
+    func cpuHistory(for card: OverviewCard) -> [Double] {
+        guard let live = card.live else { return [] }
+        return coordinator.cpuHistory.values(for: live.id)
+    }
 
-    /// The few services worth the space on a summary screen.
-    ///
-    /// Named projects first, then anything a framework was recognized for, then the rest,
-    /// because a row the user can name is the one they are looking for. Ordered by port
-    /// inside each group rather than by CPU: this list redraws on every scan, and a row
-    /// that swaps places under the cursor is worse than a row that is not the busiest.
-    nonisolated static func highlights(
-        from services: [DevService],
-        limit: Int = highlightLimit
-    ) -> [DevService] {
-        guard limit > 0 else { return [] }
+    var events: [ActivityEvent] {
+        showsAllActivity ? activity.events : Array(activity.events.prefix(Self.activityLimit))
+    }
 
-        let byPort: (DevService, DevService) -> Bool = { $0.port < $1.port }
-        let named = services.filter { $0.project != nil }
-        let recognized = services.filter { $0.project == nil && $0.framework != nil }
-        let rest = services.filter { $0.project == nil && $0.framework == nil }
+    /// Entries the card is not showing right now.
+    var olderEventCount: Int { max(0, activity.events.count - events.count) }
 
-        let ranked = named.sorted(by: byPort) + recognized.sorted(by: byPort) + rest.sorted(by: byPort)
-        return Array(ranked.prefix(limit))
+    /// True when there is more than the short list, so "View all" has something to show.
+    var hasMoreActivity: Bool { activity.events.count > Self.activityLimit }
+
+    func clearActivity() {
+        activity.clear()
+        showsAllActivity = false
     }
 }
