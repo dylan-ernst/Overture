@@ -148,7 +148,7 @@ struct ServiceRow: View {
             }
         }
         Button("Copy Process Details") {
-            actions.copy(processDetails, describedAs: "process details")
+            actions.copy(service.processDetails, describedAs: "process details")
         }
         if service.process != nil {
             Button("Reveal Executable in Finder") { actions.revealInFinder(service) }
@@ -163,18 +163,6 @@ struct ServiceRow: View {
         let url = actions.url(for: service)?.absoluteString ?? "localhost:\(service.port)"
         actions.copy(url, describedAs: url)
     }
-
-    private var processDetails: String {
-        """
-        \(service.displayName)
-        Port: \(service.port) (\(service.networkProtocol.displayName))
-        Project: \(service.project?.root ?? "not detected")
-        Addresses: \(Format.addressList(service.addresses))
-        Process: \(service.processName)
-        PID: \(service.pid)
-        Command: \(service.process?.commandLine ?? "unavailable")
-        """
-    }
 }
 
 /// Small, quiet icon button used inside rows.
@@ -182,24 +170,42 @@ struct RowIconButton: View {
     let symbolName: String
     let help: String
     var tone: AccentTone = .blue
+    var glyphSize: CGFloat = 12
     let action: () -> Void
 
     @State private var isHovering = false
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbolName)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(isHovering ? Color(tone: tone) : Color.secondary)
-                .frame(width: 22, height: 22)
+                .font(.system(size: glyphSize, weight: .medium))
+                .foregroundStyle(isHovering && isEnabled ? Color(tone: tone) : Color.secondary)
+                .opacity(isEnabled ? 1 : 0.35)
+                .frame(width: glyphSize + 12, height: glyphSize + 12)
                 .background {
                     RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
-                        .fill(Color(tone: tone).opacity(isHovering ? 0.14 : 0))
+                        .fill(Color(tone: tone).opacity(isHovering && isEnabled ? 0.14 : 0))
                 }
         }
         .buttonStyle(.plain)
         .help(help)
         .onHover { isHovering = $0 }
         .animation(Theme.Motion.standard, value: isHovering)
+    }
+}
+
+extension DevService {
+    /// Everything worth pasting into a bug report or a chat, one fact per line.
+    var processDetails: String {
+        """
+        \(displayName)
+        Port: \(port) (\(networkProtocol.displayName))
+        Project: \(project?.root ?? "not detected")
+        Addresses: \(Format.addressList(addresses))
+        Process: \(processName)
+        PID: \(pid)
+        Command: \(process?.commandLine ?? "unavailable")
+        """
     }
 }

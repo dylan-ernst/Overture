@@ -15,6 +15,12 @@ final class AppEnvironment {
     let workspaces: WorkspaceStore
     let runner: ServiceRunner
 
+    /// Where the popover's header buttons asked the main window to go. The window takes
+    /// it and clears it, whether it was already open or is opening because of the request.
+    var requestedSection: MainSection?
+    /// Set with `requestedSection = .workspaces` to open the new workspace sheet there.
+    var requestsNewWorkspace = false
+
     init(
         settings: AppSettings,
         activity: ActivityLog,

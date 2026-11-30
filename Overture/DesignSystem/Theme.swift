@@ -22,8 +22,14 @@ enum Theme {
     }
 
     enum Size {
-        static let menuBarWidth: CGFloat = 360
-        static let menuBarMaxListHeight: CGFloat = 320
+        static let menuBarWidth: CGFloat = 600
+        static let menuBarMaxListHeight: CGFloat = 460
+        /// The popover's square header buttons.
+        static let popoverHeaderButton: CGFloat = 32
+        /// Fixed columns, so names, ports and URLs line up down the whole popover.
+        static let popoverNameColumn: CGFloat = 124
+        static let popoverPortColumn: CGFloat = 60
+        static let popoverRowIcon: CGFloat = 20
         static let iconTile: CGFloat = 26
         static let statusDot: CGFloat = 7
         static let minimumWindowWidth: CGFloat = 900
@@ -52,6 +58,15 @@ enum Theme {
         static let cardCaption = Font.system(size: 11, weight: .regular)
         static let tag = Font.system(size: 9, weight: .semibold)
         static let headerTitle = Font.system(size: 13, weight: .semibold)
+
+        static let popoverTitle = Font.system(size: 18, weight: .bold)
+        static let popoverSubtitle = Font.system(size: 12, weight: .regular)
+        static let popoverControl = Font.system(size: 12, weight: .medium)
+        static let groupTitle = Font.system(size: 14, weight: .semibold)
+        static let groupCount = Font.system(size: 11.5, weight: .regular)
+        static let popoverRowName = Font.system(size: 13, weight: .semibold)
+        static let popoverRowDetail = Font.system(size: 12.5, weight: .regular)
+        static let portPill = Font.system(size: 12, weight: .medium, design: .rounded).monospacedDigit()
     }
 
     /// Every surface colour in the window, so the whole app re-skins from one place.
@@ -109,6 +124,14 @@ enum Theme {
         /// is close enough to the gradient above to make a card disappear.
         static func card(_ scheme: ColorScheme) -> Color {
             scheme == .dark ? Color(white: 1.0).opacity(0.065) : Color.white.opacity(0.80)
+        }
+
+        /// The popover's port pills. System purple is too dark to read on the dark card, so
+        /// dark mode takes a lighter lavender.
+        static func portPill(_ scheme: ColorScheme) -> Color {
+            scheme == .dark
+                ? Color(red: 0.80, green: 0.67, blue: 1.00)
+                : Color(red: 0.50, green: 0.29, blue: 0.84)
         }
 
         static func cardStroke(_ scheme: ColorScheme) -> Color {

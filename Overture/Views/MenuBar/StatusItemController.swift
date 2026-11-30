@@ -10,6 +10,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private let statusItem: NSStatusItem
     /// Internal rather than private so tests can assert how it is configured.
     let popover = NSPopover()
+    private var host: NSViewController?
     private let viewModel: MenuBarViewModel
     private let activation: AppActivationController
 
@@ -29,9 +30,24 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             environment: environment,
             willOpenMainWindow: { [weak self] in self?.prepareForMainWindow() }
         )
-        let host = NSHostingController(rootView: content)
-        // The list grows and shrinks with every scan, so the popover follows SwiftUI's size.
-        host.sizingOptions = .preferredContentSize
+        let root = content
+            // The popover reads workspaces through `@Query`, from the same store as the window.
+            .modelContainer(environment.modelContainer)
+            // Measured at its natural height whatever size the window is at that moment.
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak self] height in
+                self?.contentHeightDidChange(height)
+            }
+            // Pinned to the top, so a window edge a frame behind can never shift the content.
+            .frame(maxHeight: .infinity, alignment: .top)
+        let host = NSHostingController(rootView: root)
+        // The popover is sized from the height SwiftUI reports, not from Auto Layout. Driven
+        // by `preferredContentSize`, each window resize re-ran SwiftUI's layout inside the
+        // same commit, and while a card folds every layout pass yields a new height, so the
+        // window resized and laid out again until the fold was over: about 150ms with no
+        // frame drawn, then the popover snapped to its final size.
+        host.sizingOptions = []
+        self.host = host
 
         popover.contentViewController = host
         popover.behavior = .transient
@@ -56,8 +72,29 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         // what lets the search field take typing, and what makes a click anywhere else
         // count as "outside" so the transient popover closes itself.
         NSApp.activate(ignoringOtherApps: true)
+        // Before the first show nothing has been laid out in a window yet, so the size comes
+        // from the content's own fitting size.
+        if popover.contentSize.height < 1, let view = host?.view {
+            popover.contentSize = NSSize(width: Theme.Size.menuBarWidth, height: view.fittingSize.height)
+        }
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
         sender.highlight(true)
+    }
+
+    /// Follows every frame of a fold, and every scan that adds or removes a row, so the
+    /// window and the cards move on one curve: SwiftUI's.
+    ///
+    /// The popover's own animation is off for the resize. With `animates` on, every frame's
+    /// new size started an AppKit resize animation of its own on top of SwiftUI's, a second
+    /// animator: each set took 6 to 15ms (once 51ms) inside SwiftUI's frame, so a fold ran
+    /// at about 30 Hz and stalled at the start of a collapse. Off, a set is about 3.5ms and
+    /// the fold steps at 60 Hz. It goes straight back on for the native open and close.
+    private func contentHeightDidChange(_ height: CGFloat) {
+        let size = NSSize(width: Theme.Size.menuBarWidth, height: height)
+        guard height > 0, popover.contentSize != size else { return }
+        popover.animates = false
+        popover.contentSize = size
+        popover.animates = true
     }
 
     private func prepareForMainWindow() {

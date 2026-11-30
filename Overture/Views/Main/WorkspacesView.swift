@@ -27,6 +27,12 @@ struct WorkspacesView: View {
             Divider()
             content
         }
+        // The popover's + button lands here.
+        .onChange(of: environment.requestsNewWorkspace, initial: true) { _, requested in
+            guard requested else { return }
+            environment.requestsNewWorkspace = false
+            openNewWorkspace(folder: "")
+        }
         .sheet(item: $editor) { target in
             WorkspaceEditorSheet(target: target, store: environment.workspaces)
         }

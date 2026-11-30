@@ -44,6 +44,12 @@ struct MainWindowView: View {
             // In the titlebar rather than the toolbar, so the split view cannot drag them.
             .background(TitlebarControls { titlebarControls })
             .terminationConfirmation(environment.actions)
+            // `initial` covers the window being built because of the request.
+            .onChange(of: environment.requestedSection, initial: true) { _, requested in
+                guard let requested else { return }
+                selection = requested
+                environment.requestedSection = nil
+            }
     }
 
     /// Both glyphs on one row, so the gap between them and the inset from the window
