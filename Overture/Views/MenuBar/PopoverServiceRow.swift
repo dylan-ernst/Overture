@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// One service in the popover: status, what it is, its port, where to reach it, and the
-/// four actions. Every row has the same columns, so they line up down the whole list.
+/// One service in the popover: a status dot, what it is, its port, and five actions. The
+/// status and address live in the dot's tooltip, so the row stays one compact line. Every
+/// row has the same columns, so they line up down the whole list.
 struct PopoverServiceRow: View {
     let row: ServiceGroupRow
     /// Where the browser would open it, nil when it is not a web server or is not running.
@@ -17,34 +18,36 @@ struct PopoverServiceRow: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.medium) {
+        HStack(spacing: Theme.Spacing.small) {
             StatusDot(tone: statusTone, isActive: row.status.isUp)
-                .frame(width: 10)
+                .frame(width: Theme.Size.popoverRowIcon + 2)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .help(statusDescription)
 
             Image(systemName: symbolName)
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Color(tone: tone))
                 .frame(width: Theme.Size.popoverRowIcon)
                 .accessibilityHidden(true)
 
             Text(row.name)
                 .font(Theme.Typography.popoverRowName)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(width: Theme.Size.popoverNameColumn, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .help(row.name)
 
             portPill
                 .frame(width: Theme.Size.popoverPortColumn, alignment: .leading)
 
-            detail
-                .frame(maxWidth: .infinity, alignment: .leading)
-
             actionButtons
         }
-        .padding(.leading, Theme.Spacing.medium + 2)
-        .padding(.trailing, Theme.Spacing.small)
-        .padding(.vertical, Theme.Spacing.small - 1)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.leading, Theme.Spacing.small + 2)
+        .padding(.trailing, Theme.Spacing.tight)
+        .padding(.vertical, Theme.Spacing.hairline)
         .background(Color.primary.opacity(isHovering ? 0.04 : 0))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
@@ -63,8 +66,8 @@ struct PopoverServiceRow: View {
             Text(verbatim: ":\(port)")
                 .font(Theme.Typography.portPill)
                 .foregroundStyle(pillColor)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1.5)
                 .background(Capsule().fill(pillColor.opacity(row.status.isUp ? 0.18 : 0.10)))
                 .opacity(row.status.isUp ? 1 : 0.7)
                 .help(isConflicted ? "More than one process is listening on port \(port)." : "Port \(port)")
@@ -73,66 +76,45 @@ struct PopoverServiceRow: View {
         }
     }
 
-    @ViewBuilder
-    private var detail: some View {
+    /// What the old status column said, now the dot's tooltip.
+    private var statusDescription: String {
         switch row.status {
         case .running:
-            Text(verbatim: url?.absoluteString ?? row.port.map { "localhost:\($0)" } ?? "Running")
-                .font(Theme.Typography.popoverRowDetail)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .textSelection(.enabled)
-        case .starting:
-            statusText("Starting…")
-        case .stopping:
-            statusText("Stopping…")
-        case .stopped:
-            statusText("Stopped")
-        case .failed(let message):
-            Text(message)
-                .font(Theme.Typography.popoverRowDetail)
-                .foregroundStyle(Color(tone: .red))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(message)
+            "Running at " + (url?.absoluteString ?? row.port.map { "localhost:\($0)" } ?? "an unknown address")
+        case .starting: "Starting…"
+        case .stopping: "Stopping…"
+        case .stopped: "Stopped"
+        case .failed(let message): "Failed: \(message)"
         }
-    }
-
-    private func statusText(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.Typography.popoverRowDetail)
-            .foregroundStyle(.tertiary)
-            .lineLimit(1)
     }
 
     // MARK: Actions
 
-    /// Always four slots, disabled rather than missing, so the columns hold.
+    /// Always five slots, disabled rather than missing, so the columns hold.
     private var actionButtons: some View {
-        HStack(spacing: 2) {
-            RowIconButton(symbolName: "safari", help: url == nil ? "Not a running web server" : "Open in browser", glyphSize: 13) {
+        HStack(spacing: 0) {
+            RowIconButton(symbolName: "arrow.up.forward.square", help: url == nil ? "Not a running web server" : "Open in browser", glyphSize: 12) {
                 if let live = row.live { actions.openInBrowser(live) }
             }
             .disabled(url == nil)
 
-            RowIconButton(symbolName: "doc.on.doc", help: "Copy localhost URL", glyphSize: 13) {
+            RowIconButton(symbolName: "doc.on.doc", help: "Copy localhost URL", glyphSize: 12) {
                 copyURL()
             }
             .disabled(row.port == nil)
 
-            RowIconButton(symbolName: "folder", help: "Open project folder", glyphSize: 13) {
+            RowIconButton(symbolName: "folder", help: "Open project folder", glyphSize: 12) {
                 openFolder()
             }
             .disabled(row.folder == nil)
 
             if row.status.isUp || onStart == nil {
-                RowIconButton(symbolName: "stop.circle", help: "Stop \(row.name)", tone: .red, glyphSize: 13) {
+                RowIconButton(symbolName: "stop.circle", help: "Stop \(row.name)", tone: .red, glyphSize: 12) {
                     onStop?()
                 }
                 .disabled(onStop == nil || row.status == .stopping)
             } else {
-                RowIconButton(symbolName: "play.circle", help: "Start \(row.name)", tone: .green, glyphSize: 13) {
+                RowIconButton(symbolName: "play.circle", help: "Start \(row.name)", tone: .green, glyphSize: 12) {
                     onStart?()
                 }
             }
@@ -141,9 +123,9 @@ struct PopoverServiceRow: View {
                 menuItems
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 25, height: 25)
+                    .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
             .menuStyle(.button)

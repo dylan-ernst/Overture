@@ -29,42 +29,47 @@ struct MenuBarContentView: View {
         let groups = viewModel.visibleGroups(from: allGroups)
 
         VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(.bottom, Theme.Spacing.large)
-
-            controls
+            header(allGroups)
                 .padding(.bottom, Theme.Spacing.medium)
+
+            controls(allGroups)
+                .padding(.bottom, Theme.Spacing.small + 2)
 
             list(groups, isEverythingEmpty: allGroups.isEmpty)
 
             Divider()
-                .padding(.top, Theme.Spacing.medium)
+                .padding(.top, Theme.Spacing.small + 2)
 
             footer(allGroups)
-                .padding(.top, Theme.Spacing.medium)
+                .padding(.top, Theme.Spacing.small)
         }
-        .padding(Theme.Spacing.large)
+        .padding(Theme.Spacing.medium)
         .frame(width: Theme.Size.menuBarWidth)
         .terminationConfirmation(environment.actions)
     }
 
     // MARK: Header
 
-    private var header: some View {
-        HStack(spacing: Theme.Spacing.medium) {
+    private func header(_ groups: [ServiceGroup]) -> some View {
+        let rows = groups.flatMap(\.rows)
+        let running = rows.filter(\.status.isUp).count
+
+        return HStack(spacing: Theme.Spacing.small + 2) {
             PopoverAppTile()
 
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 0) {
                 Text("Overture")
                     .font(Theme.Typography.popoverTitle)
-                Text("Local Development")
+                Text("\(running) of \(rows.count) \(rows.count == 1 ? "service" : "services") running")
                     .font(Theme.Typography.popoverSubtitle)
                     .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+                    .animation(Theme.Motion.standard, value: rows.count + running)
             }
 
             Spacer()
 
-            HStack(spacing: Theme.Spacing.small) {
+            HStack(spacing: Theme.Spacing.tight + 2) {
                 PopoverHeaderButton(symbolName: "plus", help: "New workspace") {
                     openMainWindow(at: .workspaces, newWorkspace: true)
                 }
@@ -100,10 +105,18 @@ struct MenuBarContentView: View {
         return "Show Background Ports (\(count) hidden)"
     }
 
-    private var controls: some View {
-        HStack(spacing: Theme.Spacing.medium) {
+    /// Search on its own row, the filter under it. Each segment counts what it would show
+    /// for the current search, so picking one never lands on a surprise.
+    private func controls(_ groups: [ServiceGroup]) -> some View {
+        var counts: [MenuBarViewModel.Filter: Int] = [:]
+        for filter in MenuBarViewModel.Filter.allCases {
+            counts[filter] = MenuBarViewModel.narrow(groups, query: viewModel.query, filter: filter)
+                .reduce(0) { $0 + $1.rows.count }
+        }
+
+        return VStack(spacing: Theme.Spacing.small) {
             PopoverSearchField(placeholder: "Search projects, services, ports…", text: $viewModel.query)
-            PopoverSegmentedFilter(selection: $viewModel.filter)
+            PopoverSegmentedFilter(selection: $viewModel.filter, counts: counts)
         }
     }
 
@@ -124,7 +137,7 @@ struct MenuBarContentView: View {
                 .padding(.vertical, Theme.Spacing.section)
         } else {
             ScrollView {
-                VStack(spacing: Theme.Spacing.medium) {
+                VStack(spacing: Theme.Spacing.small) {
                     ForEach(groups) { group in
                         PopoverGroupCard(
                             group: group,
@@ -193,7 +206,7 @@ struct MenuBarContentView: View {
 
         return HStack(spacing: Theme.Spacing.small) {
             Image(systemName: "chart.bar")
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
 
             Text("\(rows.count) \(rows.count == 1 ? "service" : "services")  •  \(running) running")
@@ -218,7 +231,7 @@ struct MenuBarContentView: View {
                 Task { await environment.coordinator.refresh() }
             }
 
-            MenuBarActionButton(title: "Quit", symbolName: "power") {
+            MenuBarActionButton(title: "Quit Overture", symbolName: "power") {
                 NSApplication.shared.terminate(nil)
             }
         }

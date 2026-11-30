@@ -22,14 +22,15 @@ enum Theme {
     }
 
     enum Size {
-        static let menuBarWidth: CGFloat = 600
-        static let menuBarMaxListHeight: CGFloat = 460
+        static let menuBarWidth: CGFloat = 390
+        static let menuBarMaxListHeight: CGFloat = 400
         /// The popover's square header buttons.
-        static let popoverHeaderButton: CGFloat = 32
-        /// Fixed columns, so names, ports and URLs line up down the whole popover.
-        static let popoverNameColumn: CGFloat = 124
-        static let popoverPortColumn: CGFloat = 60
-        static let popoverRowIcon: CGFloat = 20
+        static let popoverHeaderButton: CGFloat = 26
+        /// The popover's search and filter rows.
+        static let popoverControlHeight: CGFloat = 28
+        /// Fixed port column, so pills and actions line up down the whole popover.
+        static let popoverPortColumn: CGFloat = 54
+        static let popoverRowIcon: CGFloat = 16
         static let iconTile: CGFloat = 26
         static let statusDot: CGFloat = 7
         static let minimumWindowWidth: CGFloat = 900
@@ -88,14 +89,14 @@ enum Theme {
         static let serviceCardAction = Font.system(size: 12, weight: .medium)
         static let activityRow = Font.system(size: 12, weight: .regular)
 
-        static let popoverTitle = Font.system(size: 18, weight: .bold)
-        static let popoverSubtitle = Font.system(size: 12, weight: .regular)
-        static let popoverControl = Font.system(size: 12, weight: .medium)
-        static let groupTitle = Font.system(size: 14, weight: .semibold)
-        static let groupCount = Font.system(size: 11.5, weight: .regular)
-        static let popoverRowName = Font.system(size: 13, weight: .semibold)
-        static let popoverRowDetail = Font.system(size: 12.5, weight: .regular)
-        static let portPill = Font.system(size: 12, weight: .medium, design: .rounded).monospacedDigit()
+        static let popoverTitle = Font.system(size: 15, weight: .bold)
+        static let popoverSubtitle = Font.system(size: 11, weight: .regular)
+        static let popoverControl = Font.system(size: 11.5, weight: .medium)
+        static let groupTitle = Font.system(size: 13, weight: .semibold)
+        static let groupCount = Font.system(size: 11, weight: .regular)
+        static let popoverRowName = Font.system(size: 12, weight: .regular)
+        static let popoverRowDetail = Font.system(size: 12, weight: .regular)
+        static let portPill = Font.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit()
     }
 
     /// Every surface colour in the window, so the whole app re-skins from one place.

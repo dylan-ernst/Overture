@@ -25,14 +25,14 @@ struct PopoverGroupCard: View {
             }
         }
         .background {
-            RoundedRectangle(cornerRadius: Theme.Radius.large - 2, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous)
                 .fill(Theme.Surface.card(colorScheme))
         }
         .overlay {
-            RoundedRectangle(cornerRadius: Theme.Radius.large - 2, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous)
                 .strokeBorder(Theme.Surface.cardStroke(colorScheme), lineWidth: 1)
         }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.large - 2, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous))
     }
 
     private var rows: some View {
@@ -49,44 +49,47 @@ struct PopoverGroupCard: View {
                     row(item)
                 }
             }
-            .padding(.vertical, Theme.Spacing.tight)
+            .padding(.vertical, Theme.Spacing.hairline)
         }
     }
 
     @ViewBuilder
     private var groupIcon: some View {
         if let image = group.faviconURL.flatMap({ FaviconCache.shared.image(at: $0) }) {
-            FaviconImage(image: image, size: 18)
+            FaviconImage(image: image, size: 16)
         } else {
             Image(systemName: group.symbolName)
-                .font(.system(size: 15, weight: .regular))
+                .font(.system(size: 13, weight: .regular))
                 .foregroundStyle(group.tone.map { Color(tone: $0) } ?? Color.secondary)
         }
     }
 
     private var header: some View {
         Button(action: onToggle) {
-            HStack(spacing: Theme.Spacing.medium) {
+            HStack(spacing: Theme.Spacing.small) {
                 groupIcon
-                    .frame(width: 20)
+                    .frame(width: Theme.Size.popoverRowIcon + 2)
 
                 Text(group.title)
                     .font(Theme.Typography.groupTitle)
                     .lineLimit(1)
 
-                Text(countText)
-                    .font(Theme.Typography.groupCount)
-                    .foregroundStyle(.secondary)
+                // One service needs no count: the row under the title already says it.
+                if group.serviceCount != 1 {
+                    Text(countText)
+                        .font(Theme.Typography.groupCount)
+                        .foregroundStyle(.secondary)
+                }
 
                 Spacer(minLength: Theme.Spacing.small)
 
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(isCollapsed ? -90 : 0))
             }
-            .padding(.horizontal, Theme.Spacing.medium + 2)
-            .padding(.vertical, Theme.Spacing.small + 3)
+            .padding(.horizontal, Theme.Spacing.small + 2)
+            .padding(.vertical, Theme.Spacing.small - 1)
             .background(Color.primary.opacity(isHoveringHeader ? 0.04 : 0))
             .contentShape(Rectangle())
         }
