@@ -79,7 +79,12 @@ private struct WorkspaceHeaderRow: View {
 
     var body: some View {
         HStack(spacing: Theme.Spacing.medium) {
-            ServiceIconTile(symbolName: workspace.symbolName, tone: workspace.tone, size: 32)
+            WorkspaceIconTile(
+                symbolName: workspace.symbolName,
+                faviconURL: workspace.shownFaviconURL,
+                tone: workspace.tone,
+                size: 32
+            )
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: Theme.Spacing.small) {

@@ -53,12 +53,21 @@ struct PopoverGroupCard: View {
         }
     }
 
+    @ViewBuilder
+    private var groupIcon: some View {
+        if let image = group.faviconURL.flatMap({ FaviconCache.shared.image(at: $0) }) {
+            FaviconImage(image: image, size: 18)
+        } else {
+            Image(systemName: group.symbolName)
+                .font(.system(size: 15, weight: .regular))
+                .foregroundStyle(group.tone.map { Color(tone: $0) } ?? Color.secondary)
+        }
+    }
+
     private var header: some View {
         Button(action: onToggle) {
             HStack(spacing: Theme.Spacing.medium) {
-                Image(systemName: group.symbolName)
-                    .font(.system(size: 15, weight: .regular))
-                    .foregroundStyle(group.tone.map { Color(tone: $0) } ?? Color.secondary)
+                groupIcon
                     .frame(width: 20)
 
                 Text(group.title)

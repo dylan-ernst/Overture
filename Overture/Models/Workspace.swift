@@ -11,6 +11,9 @@ final class Workspace {
     /// Absolute path of the project directory.
     var directoryPath: String = ""
     var symbolName: String = "folder.fill"
+    /// False means the project's favicon is shown when it has one, so a workspace wears its
+    /// site's icon by default. True once the user picks a symbol instead.
+    var prefersSymbol: Bool = false
     var toneRawValue: String = AccentTone.blue.rawValue
     var createdAt: Date = Date()
 
@@ -21,12 +24,14 @@ final class Workspace {
         name: String,
         directoryPath: String,
         symbolName: String = "folder.fill",
+        prefersSymbol: Bool = false,
         tone: AccentTone = .blue,
         createdAt: Date = Date()
     ) {
         self.name = name
         self.directoryPath = directoryPath
         self.symbolName = symbolName
+        self.prefersSymbol = prefersSymbol
         self.toneRawValue = tone.rawValue
         self.createdAt = createdAt
     }

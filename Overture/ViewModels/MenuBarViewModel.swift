@@ -38,6 +38,7 @@ final class MenuBarViewModel {
                 name: workspace.name,
                 directory: workspace.directoryPath,
                 symbolName: workspace.symbolName,
+                faviconURL: workspace.shownFaviconURL,
                 tone: workspace.tone,
                 services: workspace.orderedServices.map { service in
                     WorkspaceSummary.Service(

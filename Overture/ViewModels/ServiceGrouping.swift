@@ -13,6 +13,8 @@ struct ServiceGroup: Identifiable, Equatable {
     let kind: Kind
     let title: String
     let symbolName: String
+    /// The workspace's favicon, when it shows one instead of its symbol.
+    var faviconURL: URL? = nil
     let tone: AccentTone?
     let rows: [ServiceGroupRow]
     /// Every service in the group, kept when a filter narrows `rows`, so the header count
@@ -22,7 +24,7 @@ struct ServiceGroup: Identifiable, Equatable {
     func with(rows newRows: [ServiceGroupRow]) -> ServiceGroup {
         ServiceGroup(
             id: id, kind: kind, title: title, symbolName: symbolName,
-            tone: tone, rows: newRows, serviceCount: serviceCount
+            faviconURL: faviconURL, tone: tone, rows: newRows, serviceCount: serviceCount
         )
     }
 }
@@ -78,6 +80,7 @@ struct WorkspaceSummary: Equatable {
     let name: String
     let directory: String
     let symbolName: String
+    var faviconURL: URL? = nil
     let tone: AccentTone
     let services: [Service]
 }
@@ -112,6 +115,7 @@ enum ServiceGrouping {
                 kind: .workspace,
                 title: workspace.name,
                 symbolName: workspace.symbolName,
+                faviconURL: workspace.faviconURL,
                 tone: workspace.tone,
                 rows: rows,
                 serviceCount: rows.count

@@ -7,6 +7,8 @@ struct WorkspaceDraft: Equatable {
     /// Absolute path of the project folder.
     var directoryPath: String = ""
     var symbolName: String = WorkspaceAppearance.defaultSymbol
+    /// See `Workspace.prefersSymbol`.
+    var prefersSymbol: Bool = false
     var tone: AccentTone = .blue
 
     /// The name the last folder suggested. While the name still equals it, picking another
@@ -47,6 +49,7 @@ struct WorkspaceDraft: Equatable {
         name = workspace.name
         directoryPath = workspace.directoryPath
         symbolName = workspace.symbolName
+        prefersSymbol = workspace.prefersSymbol
         tone = workspace.tone
     }
 
@@ -60,6 +63,16 @@ struct WorkspaceDraft: Equatable {
             name = suggestion
         }
         suggestedName = suggestion
+    }
+
+    /// Picking a symbol by hand means the user wants it over the favicon.
+    mutating func chooseSymbol(_ symbol: String) {
+        symbolName = symbol
+        prefersSymbol = true
+    }
+
+    mutating func chooseFavicon() {
+        prefersSymbol = false
     }
 
     var trimmedName: String {

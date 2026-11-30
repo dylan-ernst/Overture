@@ -11,6 +11,8 @@ struct WorkspaceEditorSheet: View {
     @State private var otherFolders: [String: String] = [:]
     @State private var isChoosingFolder = false
     @State private var saveError: String?
+    /// The chosen folder's favicon, looked up again whenever the folder changes.
+    @State private var favicon: URL?
 
     init(target: WorkspaceEditorTarget, store: WorkspaceStore) {
         self.target = target
@@ -49,7 +51,11 @@ struct WorkspaceEditorSheet: View {
         }
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
-        .onAppear(perform: loadOtherFolders)
+        .onAppear {
+            loadOtherFolders()
+            lookUpFavicon()
+        }
+        .onChange(of: draft.directoryPath) { lookUpFavicon() }
         .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let url): draft.chooseFolder(url.path)
@@ -64,7 +70,7 @@ struct WorkspaceEditorSheet: View {
     /// looking rather than by imagining.
     private var preview: some View {
         VStack(spacing: Theme.Spacing.small) {
-            ServiceIconTile(symbolName: draft.symbolName, tone: draft.tone, size: 44)
+            WorkspaceIconTile(symbolName: draft.symbolName, faviconURL: shownFavicon, tone: draft.tone, size: 44)
             Text(draft.trimmedName.isEmpty ? "New Workspace" : draft.trimmedName)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(draft.trimmedName.isEmpty ? .secondary : .primary)
@@ -108,30 +114,50 @@ struct WorkspaceEditorSheet: View {
     }
 
     private var iconSection: some View {
-        Section("Icon") {
+        Section {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(32), spacing: Theme.Spacing.small), count: 8), spacing: Theme.Spacing.small) {
+                if let favicon, let image = FaviconCache.shared.image(at: favicon) {
+                    iconChoice(isSelected: shownFavicon != nil, label: "Project favicon", action: { draft.chooseFavicon() }) {
+                        FaviconImage(image: image, size: 22)
+                    }
+                }
                 ForEach(WorkspaceAppearance.symbols, id: \.self) { symbol in
-                    let isSelected = draft.symbolName == symbol
-                    Button {
-                        draft.symbolName = symbol
-                    } label: {
+                    let isSelected = shownFavicon == nil && draft.symbolName == symbol
+                    iconChoice(isSelected: isSelected, label: symbol, action: { draft.chooseSymbol(symbol) }) {
                         Image(systemName: symbol)
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(isSelected ? Color(tone: draft.tone) : Color.secondary)
-                            .frame(width: 32, height: 32)
-                            .background {
-                                RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
-                                    .fill(Color(tone: draft.tone).opacity(isSelected ? 0.18 : 0))
-                            }
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(symbol)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        } header: {
+            Text("Icon")
+        } footer: {
+            if !draft.directoryPath.isEmpty {
+                note(faviconNote)
+            }
         }
+    }
+
+    private func iconChoice<Content: View>(
+        isSelected: Bool,
+        label: String,
+        action: @escaping () -> Void,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        Button(action: action) {
+            content()
+                .frame(width: 32, height: 32)
+                .background {
+                    RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
+                        .fill(Color(tone: draft.tone).opacity(isSelected ? 0.18 : 0))
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var colorSection: some View {
@@ -172,6 +198,24 @@ struct WorkspaceEditorSheet: View {
 
     // MARK: Pieces
 
+    /// The favicon the workspace will show, nil when it shows its symbol.
+    private var shownFavicon: URL? {
+        draft.prefersSymbol ? nil : favicon
+    }
+
+    /// Says where the favicon came from, or that there is none, so the grid starting on a
+    /// symbol is never a mystery.
+    private var faviconNote: String {
+        guard let favicon else {
+            return "No favicon found in this folder, so the workspace uses an icon."
+        }
+        let folder = WorkspaceDraft.normalize(draft.directoryPath)
+        let relative = favicon.path.hasPrefix(folder + "/")
+            ? String(favicon.path.dropFirst(folder.count + 1))
+            : favicon.lastPathComponent
+        return "The first choice is the project's favicon, \(relative)."
+    }
+
     /// A folder that is wrong, as opposed to one not chosen yet, is called out in orange
     /// beside the field. A field that is still empty is not an error, so the footer
     /// describes it quietly instead.
@@ -191,6 +235,12 @@ struct WorkspaceEditorSheet: View {
     }
 
     // MARK: Actions
+
+    private func lookUpFavicon() {
+        let folder = WorkspaceDraft.normalize(draft.directoryPath)
+        FaviconCache.shared.forget(folder)
+        favicon = FaviconCache.shared.favicon(in: folder)
+    }
 
     private func loadOtherFolders() {
         do {

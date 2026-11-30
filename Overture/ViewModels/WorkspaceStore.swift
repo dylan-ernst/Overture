@@ -69,6 +69,7 @@ final class WorkspaceStore {
             name: draft.trimmedName,
             directoryPath: WorkspaceDraft.normalize(draft.directoryPath),
             symbolName: draft.symbolName,
+            prefersSymbol: draft.prefersSymbol,
             tone: draft.tone
         )
         context.insert(workspace)
@@ -83,6 +84,7 @@ final class WorkspaceStore {
         workspace.name = draft.trimmedName
         workspace.directoryPath = WorkspaceDraft.normalize(draft.directoryPath)
         workspace.symbolName = draft.symbolName
+        workspace.prefersSymbol = draft.prefersSymbol
         workspace.tone = draft.tone
         try save()
         activity.record(.info, "Updated the \(workspace.name) workspace.")
