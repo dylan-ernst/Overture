@@ -103,7 +103,13 @@ struct OverviewServiceCard: View {
             .frame(width: Theme.Overview.iconTile, height: Theme.Overview.iconTile)
             .overlay {
                 if let favicon {
-                    FaviconImage(image: favicon, size: 18)
+                    // Fill the whole tile edge to edge, clipped to its corners.
+                    Image(nsImage: favicon)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                        .frame(width: Theme.Overview.iconTile, height: Theme.Overview.iconTile)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 } else {
                     Image(systemName: card.symbolName)
                         .font(.system(size: 14, weight: .medium))

@@ -3,25 +3,13 @@ import SwiftUI
 /// The small pieces of the popover's header and footer, all drawn on the same card surface
 /// so the popover reads as one set of controls.
 
-/// The app's glyph in a tile, at the start of the header.
+/// The app icon (the plated one from the Dock), at the start of the header.
 struct PopoverAppTile: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous)
-            .fill(Theme.Surface.card(colorScheme))
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous)
-                    .strokeBorder(Theme.Surface.cardStroke(colorScheme), lineWidth: 1)
-            }
-            .overlay {
-                Image("MenuBarIcon")
-                    .renderingMode(.template)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(9)
-                    .foregroundStyle(.primary)
-            }
+        // An appiconset can't be loaded by name with Image(_:), so take the icon AppKit already resolved.
+        Image(nsImage: NSApplication.shared.applicationIconImage)
+            .resizable()
+            .scaledToFit()
             .frame(width: 40, height: 40)
             .accessibilityHidden(true)
     }
