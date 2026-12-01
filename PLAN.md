@@ -151,6 +151,18 @@ The differentiating feature. A workspace is a project and the services that make
   running is not offered, since Overture would lose track of what it owns.
 - **Ready, for a dependency, means its expected port is listening**, with a timeout. A
   service with no expected port is ready once it has launched. Real health checks are phase 3.
+- **A failure skips what needs it and leaves the rest alone.** When a service fails to start,
+  exits, or does not open its port within 60 seconds, everything that depends on it is
+  marked "Not started" with the reason, services that do not depend on it carry on, and
+  nothing already running is rolled back. A timed out service is left running, since it may
+  only be slow. Services that do not depend on each other start at the same time.
+- **A port already listening satisfies a dependency.** A Homebrew database that is already
+  up counts as ready rather than failing as "port in use". The service the user clicked
+  still goes through the normal checks, so a port someone else holds is reported.
+- **Readiness reads a fresh `lsof`, not the last scan**, which can be seconds behind a
+  dependency that has just opened its port. The order logic is a plain value
+  (`ServiceGraph`), and `WorkspaceLifecycle` runs it on top of `ServiceRunner`, which still
+  owns every process.
 - **Dependencies point at a service's `serviceID`, not its name**, so a rename cannot break them.
   The `serviceID` is also the Keychain account for that service's secret values.
 - **Deleting a workspace deletes its services explicitly.** The SwiftData `.cascade` rule,
@@ -179,8 +191,12 @@ The differentiating feature. A workspace is a project and the services that make
       what happened: running and for how long, stopped, or the exit code with the last line
       it printed. A port already taken, a missing folder or a missing Keychain secret stops
       the launch with the reason. Quitting with services running asks, and stops them
-- [ ] Startup order and dependency graph, with cycle detection
-- [ ] Start, stop and restart a whole workspace, and each service independently
+- [x] Startup order and dependency graph, with cycle detection. Each service picks what it
+      starts after in its editor; a loop is refused there, naming it ("Database → API →
+      Database"), and a loop that reaches the database another way refuses to start
+- [x] Start, stop and restart a whole workspace, and each service independently. Starting
+      one service starts what it needs first; stopping a workspace stops each service after
+      everything that needs it
 - [ ] Live log capture per service, standard output and error separated, bounded retention
 - [ ] Logs screen: search, filter, follow, pause follow, copy, export
 - [ ] Workspace status in the dropdown and on the overview
@@ -245,6 +261,8 @@ filter off.
 
 - An interactive zsh ignores SIGTERM for itself while it reads `.zshrc` (about 0.9s on the build machine, against 0.02s for a login shell). A Stop in that window only lands through force quitting, after the three second grace. With force quitting off, Overture says the service is still running.
 - Overture's record of what it started lives in memory. If Overture crashes or is force quit, its services keep running in their own groups and a relaunch does not adopt them. They still show on the Ports screen and can be stopped there.
+- Quitting stops every running service at once, not in dependency order. Stopping a
+  workspace from its card does use the order.
 - Until log capture lands, only the last 8 KB of a service's combined output is kept, enough to show why it failed.
 
 - `lsof` without root cannot see other users' sockets. Developer servers are the user's own, so this is not a practical limit.

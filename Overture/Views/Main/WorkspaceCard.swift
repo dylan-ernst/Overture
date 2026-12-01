@@ -4,6 +4,7 @@ import SwiftUI
 struct WorkspaceCard: View {
     let workspace: Workspace
     let runner: ServiceRunner
+    let lifecycle: WorkspaceLifecycle
     let onEdit: () -> Void
     let onDelete: () -> Void
     let onAddService: () -> Void
@@ -17,6 +18,10 @@ struct WorkspaceCard: View {
             WorkspaceHeaderRow(
                 workspace: workspace,
                 runningCount: workspace.services.filter(runner.isActive).count,
+                isBusy: lifecycle.isBusy(workspace),
+                onStartAll: { Task { await lifecycle.startWorkspace(workspace) } },
+                onStopAll: { Task { await lifecycle.stopWorkspace(workspace) } },
+                onRestartAll: { Task { await lifecycle.restartWorkspace(workspace) } },
                 onEdit: onEdit,
                 onDelete: onDelete
             )
@@ -31,8 +36,11 @@ struct WorkspaceCard: View {
                         service: service,
                         state: runner.state(of: service),
                         tone: workspace.tone,
-                        onStart: { runner.start(service) },
+                        dependencyNames: dependencyNames(of: service),
+                        isLocked: lifecycle.isBusy(workspace),
+                        onStart: { Task { await lifecycle.start(service) } },
                         onStop: { Task { await runner.stop(service.serviceID) } },
+                        onRestart: { Task { await lifecycle.restart(service) } },
                         workspaceDirectory: workspace.directoryPath,
                         onEdit: { onEditService(service) },
                         onDelete: { onDeleteService(service) }
@@ -59,11 +67,22 @@ struct WorkspaceCard: View {
                 .strokeBorder(Theme.Surface.cardStroke(colorScheme), lineWidth: 1)
         }
     }
+
+    /// Names of what this service waits for, in the workspace's order.
+    private func dependencyNames(of service: WorkspaceService) -> [String] {
+        workspace.orderedServices
+            .filter { service.dependencyIDs.contains($0.serviceID) }
+            .map(\.name)
+    }
 }
 
 private struct WorkspaceHeaderRow: View {
     let workspace: Workspace
     let runningCount: Int
+    let isBusy: Bool
+    let onStartAll: () -> Void
+    let onStopAll: () -> Void
+    let onRestartAll: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
 
@@ -115,6 +134,9 @@ private struct WorkspaceHeaderRow: View {
             }
             .opacity(isHovering ? 1 : 0)
             .animation(Theme.Motion.standard, value: isHovering)
+
+            // Always visible, like a service row's run button: it is the card's main action.
+            workspaceControls
         }
         .padding(.horizontal, Theme.Spacing.small)
         .padding(.vertical, Theme.Spacing.small)
@@ -127,6 +149,17 @@ private struct WorkspaceHeaderRow: View {
         .animation(Theme.Motion.standard, value: isHovering)
         .onTapGesture(count: 2, perform: onEdit)
         .contextMenu {
+            if !workspace.services.isEmpty {
+                Button("Start All", action: onStartAll)
+                    .disabled(isBusy)
+                if runningCount > 0 {
+                    Button("Restart All", action: onRestartAll)
+                        .disabled(isBusy)
+                    Button("Stop All", action: onStopAll)
+                        .disabled(isBusy)
+                }
+                Divider()
+            }
             Button("Edit Workspace", action: onEdit)
             Button("Open Project Folder", action: openFolder)
                 .disabled(!folderExists)
@@ -136,6 +169,25 @@ private struct WorkspaceHeaderRow: View {
             }
             Divider()
             Button("Delete Workspace", role: .destructive, action: onDelete)
+        }
+    }
+
+    /// Start all when nothing is running; restart and stop all once anything is. A spinner
+    /// while a start or stop is working through the workspace in order.
+    @ViewBuilder
+    private var workspaceControls: some View {
+        if isBusy {
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 22, height: 22)
+                .help("Working through \(workspace.name) in dependency order")
+        } else if runningCount > 0 {
+            HStack(spacing: Theme.Spacing.tight) {
+                RowIconButton(symbolName: "arrow.clockwise", help: "Restart every service in \(workspace.name), in dependency order", action: onRestartAll)
+                RowIconButton(symbolName: "stop.fill", help: "Stop every service in \(workspace.name), each after what needs it", tone: .red, action: onStopAll)
+            }
+        } else if !workspace.services.isEmpty {
+            RowIconButton(symbolName: "play.fill", help: "Start every service in \(workspace.name), each after what it needs", tone: .green, action: onStartAll)
         }
     }
 
@@ -163,8 +215,12 @@ private struct WorkspaceServiceRow: View {
     let service: WorkspaceService
     let state: ServiceRunner.State?
     let tone: AccentTone
+    let dependencyNames: [String]
+    /// A whole-workspace start or stop is running, so single controls wait for it.
+    let isLocked: Bool
     let onStart: () -> Void
     let onStop: () -> Void
+    let onRestart: () -> Void
     let workspaceDirectory: String
     let onEdit: () -> Void
     let onDelete: () -> Void
@@ -175,6 +231,10 @@ private struct WorkspaceServiceRow: View {
 
     private var isStopping: Bool {
         if case .stopping = state { true } else { false }
+    }
+
+    private var isWaiting: Bool {
+        if case .waiting = state { true } else { false }
     }
 
     var body: some View {
@@ -229,10 +289,13 @@ private struct WorkspaceServiceRow: View {
         .onTapGesture(count: 2, perform: onEdit)
         .contextMenu {
             if isActive {
+                Button("Restart", action: onRestart)
+                    .disabled(isStopping || isLocked)
                 Button("Stop", action: onStop)
-                    .disabled(isStopping)
+                    .disabled(isStopping || isLocked)
             } else {
                 Button("Start", action: onStart)
+                    .disabled(isWaiting || isLocked)
             }
             Divider()
             Button("Edit Service", action: onEdit)
@@ -253,19 +316,34 @@ private struct WorkspaceServiceRow: View {
                 .controlSize(.small)
                 .frame(width: 22, height: 22)
                 .help("Stopping \(service.name)")
+        case .waiting:
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 22, height: 22)
+                .help("\(service.name) starts once what it needs is ready")
         case .running:
             RowIconButton(symbolName: "stop.fill", help: "Stop \(service.name) and everything it started", tone: .red, action: onStop)
+                .disabled(isLocked)
         default:
-            RowIconButton(symbolName: "play.fill", help: "Start \(service.name)", tone: .green, action: onStart)
+            RowIconButton(symbolName: "play.fill", help: startHelp, tone: .green, action: onStart)
+                .disabled(isLocked)
         }
     }
 
+    private var startHelp: String {
+        guard !dependencyNames.isEmpty else { return "Start \(service.name)" }
+        return "Start \(service.name), after \(dependencyNames.formatted(.list(type: .and))) if not already up"
+    }
+
     /// The command first, since that is what identifies a service, then where it runs when
-    /// that is not the workspace folder, then how much environment it carries.
+    /// that is not the workspace folder, what it waits for, then how much environment it carries.
     private var subtitle: String {
         var parts = [service.command]
         if !service.workingDirectory.isEmpty {
             parts.append("in \(service.workingDirectory)")
+        }
+        if !dependencyNames.isEmpty {
+            parts.append("after \(dependencyNames.formatted(.list(type: .and)))")
         }
 
         let plain = service.environmentValues.count

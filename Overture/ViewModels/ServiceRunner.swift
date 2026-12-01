@@ -17,12 +17,16 @@ final class ServiceRunner {
         /// Ended on its own, with the last thing it printed.
         case exited(ServiceExit, at: Date, lastOutput: String)
         case failedToStart(String)
+        /// Not launched yet: part of a start that is waiting for these services to be ready.
+        case waiting(on: String)
+        /// Not launched, because something it depends on did not come up.
+        case skipped(String)
 
         /// Something Overture started is still running.
         var isActive: Bool {
             switch self {
             case .running, .stopping: true
-            case .stopped, .exited, .failedToStart: false
+            case .stopped, .exited, .failedToStart, .waiting, .skipped: false
             }
         }
     }
@@ -131,7 +135,10 @@ final class ServiceRunner {
 
         do {
             try launcher.signal(group: group, SIGTERM)
-            if await waitForGroupToEnd(group, within: gracePeriod) { return }
+            if await waitForGroupToEnd(group, within: gracePeriod) {
+                await settle(serviceID, process)
+                return
+            }
 
             guard escalate ?? settings.forceQuitUnresponsive else {
                 keepRunning(serviceID, pid: pid, startedAt: startedAt)
@@ -142,6 +149,7 @@ final class ServiceRunner {
             try launcher.signal(group: group, SIGKILL)
             if await waitForGroupToEnd(group, within: .seconds(2)) {
                 activity.record(.warning, "\(label) did not stop within \(gracePeriod.formattedSeconds), so it was force quit.")
+                await settle(serviceID, process)
                 return
             }
             keepRunning(serviceID, pid: pid, startedAt: startedAt)
@@ -160,6 +168,24 @@ final class ServiceRunner {
                 group.addTask { await self.stop(id, escalate: escalate) }
             }
         }
+    }
+
+    /// Shows that a dependency-ordered start is holding this service back. Ignored for a
+    /// service that is already running, whose state is the truer thing to show.
+    func markWaiting(_ service: WorkspaceService, on names: String) {
+        guard !isActive(service) else { return }
+        states[service.serviceID] = .waiting(on: names)
+    }
+
+    /// Drops a waiting mark for a service that turned out not to need launching.
+    func clearPending(_ service: WorkspaceService) {
+        if case .waiting = states[service.serviceID] { states[service.serviceID] = nil }
+    }
+
+    func markSkipped(_ service: WorkspaceService, because reason: String) {
+        guard !isActive(service) else { return }
+        states[service.serviceID] = .skipped(reason)
+        activity.record(.warning, "\(Self.label(for: service)) was not started. \(reason)")
     }
 
     /// Drops what is remembered about a service that has been deleted. Only valid once it
@@ -238,6 +264,15 @@ final class ServiceRunner {
         }
     }
 
+    /// Records the stop as soon as the group is gone, rather than leaving it to the watcher's
+    /// next one-second check. Until then the service still read as active, so a restart
+    /// right after a stop skipped starting it again. The group leader is already dead, so
+    /// its exit status is ready; the watcher's own `finish` then finds nothing to do.
+    private func settle(_ id: UUID, _ process: LaunchedProcess) async {
+        let exit = await process.exitStatus()
+        finish(id, process: process, exit: exit)
+    }
+
     private func keepRunning(_ id: UUID, pid: Int32, startedAt: Date) {
         stopRequested.remove(id)
         // The watcher may already have seen the group end while this was deciding.
@@ -255,7 +290,7 @@ final class ServiceRunner {
         return !launcher.isGroupAlive(group)
     }
 
-    private static func label(for service: WorkspaceService) -> String {
+    static func label(for service: WorkspaceService) -> String {
         guard let workspace = service.workspace else { return service.name }
         return "\(service.name) in \(workspace.name)"
     }

@@ -7,11 +7,12 @@ struct ServiceControls {
     let environment: AppEnvironment
     let workspaces: [Workspace]
 
-    /// Nil unless this is a workspace service, the only kind with a command to run.
+    /// Nil unless this is a workspace service, the only kind with a command to run. Starts
+    /// whatever it depends on first.
     func startAction(for workspaceServiceID: UUID?) -> (() -> Void)? {
         guard let service = workspaceServiceID.flatMap(workspaceService) else { return nil }
-        let runner = environment.runner
-        return { runner.start(service) }
+        let lifecycle = environment.lifecycle
+        return { Task { await lifecycle.start(service) } }
     }
 
     /// Overture stops what it started through the runner, which owns the whole process

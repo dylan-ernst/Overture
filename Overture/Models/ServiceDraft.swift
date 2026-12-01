@@ -44,12 +44,26 @@ struct ServiceDraft: Equatable {
     var workingDirectory: String = ""
     var portText: String = ""
     var environment: [EnvironmentEntry] = []
+    /// Services in the same workspace that must be ready before this one starts.
+    var dependencyIDs: [UUID] = []
+    /// The saved service being edited, or nil for a new one. A new service cannot close a
+    /// loop, since nothing can depend on it yet.
+    var serviceID: UUID?
 
     /// Another service in the same workspace, for the rules that are about the workspace as
-    /// a whole: names and expected ports must not repeat.
+    /// a whole: names and expected ports must not repeat, and waiting must not loop.
     struct Sibling: Equatable {
         let name: String
         let port: Int?
+        let id: UUID
+        let dependencyIDs: [UUID]
+
+        init(name: String, port: Int?, id: UUID = UUID(), dependencyIDs: [UUID] = []) {
+            self.name = name
+            self.port = port
+            self.id = id
+            self.dependencyIDs = dependencyIDs
+        }
     }
 
     enum Problem: Equatable {
@@ -67,6 +81,7 @@ struct ServiceDraft: Equatable {
         case invalidKey(String)
         case duplicateKey(String)
         case secretNeedsValue(String)
+        case dependencyCycle(String)
 
         var message: String {
             switch self {
@@ -84,6 +99,7 @@ struct ServiceDraft: Equatable {
             case .invalidKey(let key): "\(key) is not a valid variable name. Use letters, digits and underscores, not starting with a digit."
             case .duplicateKey(let key): "\(key) is set more than once."
             case .secretNeedsValue(let key): "Enter a value for the secret \(key)."
+            case .dependencyCycle(let path): "That would make services wait on each other, so none could start: \(path)."
             }
         }
 
@@ -101,6 +117,8 @@ struct ServiceDraft: Equatable {
         command = service.command
         workingDirectory = service.workingDirectory
         portText = service.expectedPort.map(String.init) ?? ""
+        dependencyIDs = service.dependencyIDs
+        serviceID = service.serviceID
 
         let plain = service.environmentValues
             .sorted { $0.key < $1.key }
@@ -185,10 +203,32 @@ struct ServiceDraft: Equatable {
 
         problems += portProblems(siblings: siblings)
         problems += environmentProblems()
+        problems += dependencyProblems(siblings: siblings)
         return problems
     }
 
+    /// The dependencies that will be saved: only services still in the workspace.
+    func savedDependencyIDs(siblings: [Sibling]) -> [UUID] {
+        let known = Set(siblings.map(\.id))
+        return dependencyIDs.filter(known.contains)
+    }
+
     // MARK: Private
+
+    private func dependencyProblems(siblings: [Sibling]) -> [Problem] {
+        guard let serviceID, !dependencyIDs.isEmpty else { return [] }
+        let others = siblings.map {
+            ServiceGraph.Node(id: $0.id, name: $0.name, order: 0, dependencies: $0.dependencyIDs)
+        }
+        let this = ServiceGraph.Node(
+            id: serviceID,
+            name: trimmedName.isEmpty ? "This service" : trimmedName,
+            order: 0,
+            dependencies: savedDependencyIDs(siblings: siblings)
+        )
+        guard let cycle = ServiceGraph(nodes: others + [this]).cycle(startingAt: serviceID) else { return [] }
+        return [.dependencyCycle(cycle.path)]
+    }
 
     private func portProblems(siblings: [Sibling]) -> [Problem] {
         let text = portText.trimmingCharacters(in: .whitespaces)

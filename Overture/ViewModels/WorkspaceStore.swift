@@ -115,9 +115,10 @@ final class WorkspaceStore {
         try validate(draft, in: workspace, editing: nil)
 
         let service = WorkspaceService(name: draft.trimmedName, command: draft.trimmedCommand)
-        // New services start last. Reordering is the startup order slice.
+        // New services go last. Dependencies, not this number, decide what waits for what;
+        // it only breaks ties between services that could start together.
         service.startupOrder = (workspace.services.map(\.startupOrder).max() ?? -1) + 1
-        apply(draft, to: service)
+        apply(draft, to: service, siblings: Self.siblings(of: workspace, excluding: nil))
 
         let undoSecrets = try writeSecrets(of: draft, service: service.serviceID)
         context.insert(service)
@@ -143,7 +144,7 @@ final class WorkspaceStore {
         let undoSecrets = try writeSecrets(of: draft, service: service.serviceID)
         service.name = draft.trimmedName
         service.command = draft.trimmedCommand
-        apply(draft, to: service)
+        apply(draft, to: service, siblings: Self.siblings(of: workspace, excluding: service))
         do {
             try save()
         } catch {
@@ -179,11 +180,14 @@ final class WorkspaceStore {
         activity.record(.info, "Removed \(name)\(place).")
     }
 
-    /// The other services in a workspace, for the rules about names and ports that must not repeat.
+    /// The other services in a workspace, for the rules about names and ports that must not
+    /// repeat and dependencies that must not loop.
     static func siblings(of workspace: Workspace, excluding excluded: WorkspaceService?) -> [ServiceDraft.Sibling] {
-        workspace.services
+        workspace.orderedServices
             .filter { $0 !== excluded }
-            .map { ServiceDraft.Sibling(name: $0.name, port: $0.expectedPort) }
+            .map {
+                ServiceDraft.Sibling(name: $0.name, port: $0.expectedPort, id: $0.serviceID, dependencyIDs: $0.dependencyIDs)
+            }
     }
 
     /// Projects with something running right now that no workspace covers yet, so the
@@ -216,9 +220,10 @@ final class WorkspaceStore {
     }
 
     /// Everything except the name and command, which the callers set themselves.
-    private func apply(_ draft: ServiceDraft, to service: WorkspaceService) {
+    private func apply(_ draft: ServiceDraft, to service: WorkspaceService, siblings: [ServiceDraft.Sibling]) {
         service.workingDirectory = draft.trimmedWorkingDirectory
         service.expectedPort = draft.expectedPort
+        service.dependencyIDs = draft.savedDependencyIDs(siblings: siblings)
 
         let environment = draft.savedEnvironment
         service.environmentValues = Dictionary(

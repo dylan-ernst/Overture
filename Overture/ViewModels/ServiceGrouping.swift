@@ -210,6 +210,10 @@ enum ServiceGrouping {
             return .stopping
         case .failedToStart(let message)?:
             return .failed("Could not start. \(message)")
+        case .waiting?:
+            return .starting
+        case .skipped(let reason)?:
+            return .failed("Not started. \(reason)")
         case .exited(let exit, _, let lastOutput)? where !exit.succeeded:
             return .failed(failureText(exit, lastOutput: lastOutput))
         default:

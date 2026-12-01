@@ -14,6 +14,7 @@ final class AppEnvironment {
     let modelContainer: ModelContainer
     let workspaces: WorkspaceStore
     let runner: ServiceRunner
+    let lifecycle: WorkspaceLifecycle
 
     /// Where the popover's header buttons asked the main window to go. The window takes
     /// it and clears it, whether it was already open or is opening because of the request.
@@ -42,7 +43,7 @@ final class AppEnvironment {
         )
         // Every port in the latest scan counts, not only the visible ones: a hidden process
         // holding the port would still make the service fail to bind.
-        self.runner = ServiceRunner(
+        let runner = ServiceRunner(
             launcher: SpawnServiceLauncher(),
             secrets: secrets,
             settings: settings,
@@ -51,6 +52,19 @@ final class AppEnvironment {
                 coordinator.snapshot.services
                     .first { $0.port == port }
                     .map { "\($0.displayName), pid \($0.pid)" }
+            }
+        )
+        self.runner = runner
+        // A fresh lsof per check rather than the last scan, which can be seconds behind a
+        // dependency that has just opened its port. A failed scan reads as not listening,
+        // which ends in the bounded timeout rather than a false "ready".
+        let portScanner = LsofPortScanner(runner: SystemCommandRunner())
+        self.lifecycle = WorkspaceLifecycle(
+            runner: runner,
+            activity: activity,
+            isListening: { port in
+                guard let ports = try? await portScanner.listeningPorts() else { return false }
+                return ports.contains { $0.port == port }
             }
         )
     }

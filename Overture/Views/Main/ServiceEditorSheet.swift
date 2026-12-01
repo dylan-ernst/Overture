@@ -54,6 +54,21 @@ struct ServiceEditorSheet: View {
 
     private var workspaceDirectory: String { workspace?.directoryPath ?? "" }
 
+    /// Every service in the workspace except the one being edited.
+    private var otherServices: [WorkspaceService] {
+        (workspace?.orderedServices ?? []).filter { $0 !== editedService }
+    }
+
+    private func dependencyBinding(for id: UUID) -> Binding<Bool> {
+        Binding(
+            get: { draft.dependencyIDs.contains(id) },
+            set: { isOn in
+                draft.dependencyIDs.removeAll { $0 == id }
+                if isOn { draft.dependencyIDs.append(id) }
+            }
+        )
+    }
+
     private var problems: [ServiceDraft.Problem] {
         guard let workspace else { return [] }
         return draft.problems(
@@ -74,6 +89,7 @@ struct ServiceEditorSheet: View {
                 }
                 identitySection
                 runSection
+                dependencySection
                 environmentSection
             }
             .formStyle(.grouped)
@@ -126,6 +142,36 @@ struct ServiceEditorSheet: View {
             Text("Run")
         } footer: {
             note("Runs in \((draft.resolvedWorkingDirectory(in: workspaceDirectory) as NSString).abbreviatingWithTildeInPath) through your login shell, exactly as if typed in Terminal. The port is how Overture will tell the service is up.")
+        }
+    }
+
+    /// The other services in the workspace, each one a toggle: on means this service waits
+    /// for it. A loop is caught here, before it can be saved.
+    private var dependencySection: some View {
+        Section {
+            let others = otherServices
+            if others.isEmpty {
+                note("Nothing else in this workspace yet. Add another service to start them in order.")
+            }
+
+            ForEach(others) { other in
+                Toggle(isOn: dependencyBinding(for: other.serviceID)) {
+                    HStack(spacing: Theme.Spacing.small) {
+                        Text(other.name)
+                        if let port = other.expectedPort {
+                            Text(":\(port)")
+                                .font(Theme.Typography.metric)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
+            problemNote(where: Self.isDependencyProblem)
+        } header: {
+            Text("Starts After")
+        } footer: {
+            note("Overture starts these first and waits until each one's port is listening, or until it has launched if it has no port. If one does not come up, this service is not started.")
         }
     }
 
@@ -185,6 +231,10 @@ struct ServiceEditorSheet: View {
         case .portNotANumber, .portOutOfRange, .portNeedsRoot, .portInUse: true
         default: false
         }
+    }
+
+    private static func isDependencyProblem(_ problem: ServiceDraft.Problem) -> Bool {
+        if case .dependencyCycle = problem { true } else { false }
     }
 
     private static func isEnvironmentProblem(_ problem: ServiceDraft.Problem) -> Bool {

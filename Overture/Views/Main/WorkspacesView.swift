@@ -127,6 +127,7 @@ struct WorkspacesView: View {
                         WorkspaceCard(
                             workspace: workspace,
                             runner: environment.runner,
+                            lifecycle: environment.lifecycle,
                             onEdit: { editor = .edit(workspace) },
                             onDelete: { pendingDeletion = workspace },
                             onAddService: { openNewService(in: workspace) },

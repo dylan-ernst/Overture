@@ -163,7 +163,7 @@ struct MenuBarContentView: View {
             url: row.live.flatMap { environment.actions.url(for: $0) },
             isConflicted: row.port.map { port in viewModel.conflicts.contains { $0.port == port } } ?? false,
             actions: environment.actions,
-            onStart: managed.map { service in { environment.runner.start(service) } },
+            onStart: managed.map { service in { Task { await environment.lifecycle.start(service) } } },
             onStop: stopAction(for: row, managed: managed)
         )
     }
