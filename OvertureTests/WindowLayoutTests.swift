@@ -44,22 +44,6 @@ final class WindowLayoutTests: XCTestCase {
         )
     }
 
-    /// The bar sits above the detail pane and has to lift off it. Nothing else would
-    /// catch the two colours being swapped or drifting together, and on a machine with no
-    /// screen recording permission nobody would see it.
-    func testTheTopBarIsLighterThanThePaneBelowIt() {
-        for scheme in [ColorScheme.dark, .light] {
-            let bar = NSColor(Theme.Surface.bar(scheme)).usingColorSpace(.deviceRGB)
-            let pane = NSColor(Theme.Surface.top(scheme)).usingColorSpace(.deviceRGB)
-            let barLuma = bar?.brightnessComponent ?? 0
-            let paneLuma = pane?.brightnessComponent ?? 0
-            XCTAssertGreaterThan(
-                barLuma, paneLuma,
-                "In \(scheme) the top bar (\(barLuma)) is not lighter than the pane under it (\(paneLuma))."
-            )
-        }
-    }
-
     func testTheSidebarWidthRangeIsOrdered() {
         XCTAssertLessThanOrEqual(Theme.Size.sidebarMinimumWidth, Theme.Size.sidebarWidth)
         XCTAssertLessThanOrEqual(Theme.Size.sidebarWidth, Theme.Size.sidebarMaximumWidth)

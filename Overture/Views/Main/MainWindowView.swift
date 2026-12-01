@@ -34,15 +34,12 @@ struct MainWindowView: View {
     }
 
     var body: some View {
-        // The bar is one band across the whole window with both columns beneath it. Nothing
-        // paints the band; AppKit fills the title bar with the window's own colour.
+        // No title bar band: the window style hides it, the sidebar runs the full height
+        // with the window controls over it, and each screen draws its own header row with
+        // the sidebar toggle and refresh in it.
         splitView
             .frame(minWidth: minimumWidth)
             .navigationTitle(selection.title)
-            .background(WindowBackground(color: Theme.Surface.bar(colorScheme)))
-            .background(ContentBelowTitlebar())
-            // In the titlebar rather than the toolbar, so the split view cannot drag them.
-            .background(TitlebarControls { titlebarControls })
             .terminationConfirmation(environment.actions)
             // `initial` covers the window being built because of the request.
             .onChange(of: environment.requestedSection, initial: true) { _, requested in
@@ -52,42 +49,27 @@ struct MainWindowView: View {
             }
     }
 
-    /// Both glyphs on one row, so the gap between them and the inset from the window
-    /// controls are ours to set rather than AppKit's defaults.
-    ///
-    /// The page title is deliberately not here. It is a real toolbar item, so AppKit lays it
-    /// out after this accessory rather than the accessory having to make room for it.
-    private var titlebarControls: some View {
-        HStack(spacing: Theme.Spacing.toolbarGap) {
-            sidebarToggle
-            refreshButton
-        }
-        .padding(.leading, Theme.Spacing.toolbarGap)
-        .padding(.trailing, Theme.Spacing.medium)
-        .frame(height: Theme.Size.titlebarHeight)
-    }
-
-    /// The page title, as the toolbar's one item. With the bar a single band over both
-    /// columns (see `ContentBelowTitlebar`) AppKit does not split the toolbar per column, so
-    /// the title sits straight after the toggle and refresh and holds that spot whatever the
-    /// sidebar does. No divider runs through the bar any more, so there is nothing for it to
-    /// overlap. Tracking the divider natively only exists for a full height sidebar, which
-    /// is the layout this window deliberately does not use.
-    @ToolbarContentBuilder
-    private var detailToolbar: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            Text(selection.title)
-                .font(Theme.Typography.headerTitle)
-                .lineLimit(1)
-                .fixedSize()
-        }
+    /// The toggle and refresh every section header carries.
+    private var chrome: SectionChrome {
+        SectionChrome(
+            isSidebarShown: isSidebarShown,
+            isRefreshing: environment.coordinator.isRefreshing,
+            toggleSidebar: {
+                withAnimation(Theme.Motion.standard) {
+                    columnVisibility = isSidebarShown ? .detailOnly : .all
+                }
+            },
+            refresh: {
+                Task { await environment.coordinator.refresh() }
+            }
+        )
     }
 
     private var splitView: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebar
                 // The column would otherwise add its own built in toggle to the toolbar.
-                // There is one toggle and it lives in the titlebar accessory.
+                // There is one toggle and it lives in each section header.
                 .toolbar(removing: .sidebarToggle)
                 // Must be the OUTERMOST modifier on the column. Applied further in it is
                 // silently dropped: measured on the backing split view item as
@@ -113,30 +95,31 @@ struct MainWindowView: View {
             // On the pane that changes, not on the split view, so a section change does not
             // also animate the column's geometry.
             .animation(Theme.Motion.standard, value: selection)
-            .toolbar { detailToolbar }
         }
+        // Nothing lives in a toolbar any more, so it must not claim a band at the top.
+        .toolbar(.hidden, for: .windowToolbar)
     }
 
     // MARK: Sidebar
 
     private var sidebar: some View {
-        List(selection: $selection) {
-            Section("Monitor") {
-                ForEach(MainSection.navigable) { section in
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.hairline) {
+                sidebarBrand
+                    .padding(.bottom, Theme.Spacing.large)
+
+                ForEach(MainSection.allCases) { section in
                     sidebarRow(section)
                 }
             }
-
-            Section {
-                sidebarRow(.settings)
-            }
+            .padding(.horizontal, Theme.Spacing.small + Theme.Spacing.hairline)
+            .padding(.top, Theme.Size.sectionHeaderTopInset)
         }
+        .scrollIndicators(.never)
         // Uncovers the sidebar column's own `NSVisualEffectView`. Without this the list
         // paints an opaque background over it and the translucency never shows.
         .scrollContentBackground(.hidden)
         .background(Theme.Surface.sidebarSheen)
-        // No top spacer: with the column starting below the bar, the list's own top inset
-        // already keeps the first section header clear of it.
         .safeAreaInset(edge: .bottom) {
             SidebarFooter(coordinator: environment.coordinator)
                 // A background takes no space, so the footer and the list keep their exact
@@ -148,30 +131,75 @@ struct MainWindowView: View {
         }
     }
 
-    /// The tag must be the outermost modifier on the row.
+    /// The wordmark at the top of the sidebar, on the same line as the section header's
+    /// title across the window.
     ///
-    /// `.badge()` applied after `.tag()` discards the tag, and a row with no tag cannot be
-    /// selected: measured on the backing table as `selectedRow == -1` for every badged row,
-    /// which is why every section except Settings, the only one without a badge, was dead.
-    private func sidebarRow(_ section: MainSection) -> some View {
-        Label(section.title, systemImage: section.symbolName)
-            // A badge competes with the title for the row's width, and the longer names
-            // wrapped onto a second line rather than the row growing. One line, and the
-            // column's minimum width below is what keeps it from truncating instead.
-            .lineLimit(1)
-            .badge(badge(for: section))
-            .tag(section)
+    /// A template image tinted with the primary label colour, like the watermark: the
+    /// artwork is light text on transparent, so drawn as is it would vanish in light mode.
+    private var sidebarBrand: some View {
+        Image("SidebarWordmark")
+            .resizable()
+            .scaledToFit()
+            .foregroundStyle(.primary)
+            .frame(height: Theme.Size.sidebarWordmarkHeight)
+            .padding(.horizontal, Theme.Spacing.small)
+            .frame(height: Theme.Size.sectionHeaderRowHeight)
+            .accessibilityLabel("Overture")
+            .accessibilityAddTraits(.isHeader)
     }
 
-    /// Nil rather than zero, so a section with nothing to report shows no empty bubble.
-    private func badge(for section: MainSection) -> Text? {
+    /// A plain button rather than a `List` row, so the selected row can be the neutral
+    /// rounded fill of the design instead of the system's accent highlight.
+    private func sidebarRow(_ section: MainSection) -> some View {
+        let isSelected = selection == section
+
+        return Button {
+            selection = section
+        } label: {
+            HStack(spacing: Theme.Spacing.medium) {
+                Image(systemName: section.symbolName)
+                    .font(.system(size: Theme.Size.sidebarRowIcon, weight: .regular))
+                    .frame(width: Theme.Size.sidebarRowIconColumn)
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+
+                Text(section.title)
+                    .font(Theme.Typography.sidebarRow)
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .lineLimit(1)
+
+                Spacer(minLength: Theme.Spacing.tight)
+
+                if let count = badgeCount(for: section) {
+                    Text("\(count)")
+                        .font(Theme.Typography.sidebarBadge)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.small + Theme.Spacing.hairline)
+            .frame(height: Theme.Size.sidebarRowHeight)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous)
+                        .fill(Theme.Surface.sidebarSelection(colorScheme))
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityValue(badgeCount(for: section).map { "\($0)" } ?? "")
+    }
+
+    /// Nil rather than zero, so a section with nothing to report shows no count.
+    private func badgeCount(for section: MainSection) -> Int? {
         let count = switch section {
         case .ports: environment.coordinator.visibleServices.count
         case .overview: environment.coordinator.relevantConflicts.count
         default: 0
         }
 
-        return count > 0 ? Text("\(count)") : nil
+        return count > 0 ? count : nil
     }
 
     // MARK: Detail
@@ -180,45 +208,16 @@ struct MainWindowView: View {
     private var detail: some View {
         switch selection {
         case .overview:
-            OverviewView(environment: environment, selection: $selection)
+            OverviewView(environment: environment, selection: $selection, chrome: chrome)
         case .ports:
-            PortsView(environment: environment)
+            PortsView(environment: environment, chrome: chrome)
         case .settings:
-            SettingsView(settings: environment.settings, coordinator: environment.coordinator)
+            SettingsView(settings: environment.settings, coordinator: environment.coordinator, chrome: chrome)
         case .workspaces:
-            WorkspacesView(environment: environment)
+            WorkspacesView(environment: environment, chrome: chrome)
         case .docker, .homebrew, .logs:
-            PlannedSectionView(section: selection)
+            PlannedSectionView(section: selection, chrome: chrome)
         }
-    }
-
-    /// Moves the binding and nothing else. The slide itself belongs to the split view.
-    private var sidebarToggle: some View {
-        Button {
-            withAnimation(Theme.Motion.standard) {
-                columnVisibility = isSidebarShown ? .detailOnly : .all
-            }
-        } label: {
-            Label("Toggle Sidebar", systemImage: "sidebar.leading")
-                .font(.system(size: Theme.Size.toolbarGlyph, weight: .regular))
-        }
-        .buttonStyle(.borderless)
-        .labelStyle(.iconOnly)
-        .help(isSidebarShown ? "Hide the sidebar" : "Show the sidebar")
-        .keyboardShortcut("s", modifiers: [.control, .command])
-    }
-
-    private var refreshButton: some View {
-        Button {
-            Task { await environment.coordinator.refresh() }
-        } label: {
-            Label("Refresh", systemImage: "arrow.clockwise")
-                .font(.system(size: Theme.Size.toolbarGlyph, weight: .regular))
-        }
-        .buttonStyle(.borderless)
-        .labelStyle(.iconOnly)
-        .help("Scan ports and processes again")
-        .disabled(environment.coordinator.isRefreshing)
     }
 }
 

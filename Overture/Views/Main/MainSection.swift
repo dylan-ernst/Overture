@@ -27,13 +27,27 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
 
     var symbolName: String {
         switch self {
-        case .overview: "square.grid.2x2"
-        case .workspaces: "folder"
+        case .overview: "house"
+        case .workspaces: "square.3.layers.3d"
         case .ports: "point.3.connected.trianglepath.dotted"
         case .docker: "shippingbox"
         case .homebrew: "mug"
-        case .logs: "text.alignleft"
+        case .logs: "apple.terminal"
         case .settings: "gearshape"
+        }
+    }
+
+    /// The line under the title in the section header. Workspaces replaces it with a live
+    /// count, since that says more than a description.
+    var subtitle: String {
+        switch self {
+        case .overview: "Services, resources and recent activity"
+        case .workspaces: "Projects and the services they run"
+        case .ports: "Every listening port and the process behind it"
+        case .docker: "Containers and Compose projects"
+        case .homebrew: "Homebrew services on this Mac"
+        case .logs: "Activity, events, and service changes"
+        case .settings: "Scanning, stopping, menu bar and appearance"
         }
     }
 
@@ -57,9 +71,5 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
         default:
             ""
         }
-    }
-
-    static var navigable: [MainSection] {
-        allCases.filter { $0 != .settings }
     }
 }

@@ -4,8 +4,16 @@ import SwiftUI
 /// rather than showing controls that are not wired to anything.
 struct PlannedSectionView: View {
     let section: MainSection
+    let chrome: SectionChrome
 
     var body: some View {
+        VStack(spacing: 0) {
+            SectionHeader(section: section, subtitle: section.subtitle, chrome: chrome)
+            placeholder
+        }
+    }
+
+    private var placeholder: some View {
         VStack(spacing: Theme.Spacing.large) {
             ServiceIconTile(symbolName: section.symbolName, tone: .blue, size: 44)
 

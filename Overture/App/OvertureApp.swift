@@ -16,9 +16,9 @@ struct OvertureApp: App {
                 .preferredColorScheme(appDelegate.environment.settings.appearance.colorScheme)
         }
         .modelContainer(appDelegate.environment.modelContainer)
-        // The unified toolbar is what grows the band and centres the window controls in it.
-        // The page title is its one item, so the system title stays hidden.
-        .windowToolbarStyle(.unified(showsTitle: false))
+        // No title bar band. The sidebar runs the full height with the window controls over
+        // it, and each section draws its own header row below them.
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1_020, height: 640)
     }
 }

@@ -4,13 +4,15 @@ import SwiftUI
 struct OverviewView: View {
     let environment: AppEnvironment
     @Binding var selection: MainSection
+    let chrome: SectionChrome
 
     @State private var viewModel: OverviewViewModel
     @Query(sort: \Workspace.createdAt) private var workspaces: [Workspace]
 
-    init(environment: AppEnvironment, selection: Binding<MainSection>) {
+    init(environment: AppEnvironment, selection: Binding<MainSection>, chrome: SectionChrome) {
         self.environment = environment
         _selection = selection
+        self.chrome = chrome
         _viewModel = State(initialValue: OverviewViewModel(
             coordinator: environment.coordinator,
             settings: environment.settings,
@@ -22,6 +24,13 @@ struct OverviewView: View {
     var body: some View {
         let cards = viewModel.cards(for: workspaces)
 
+        VStack(spacing: 0) {
+            SectionHeader(section: .overview, subtitle: MainSection.overview.subtitle, chrome: chrome)
+            scrollingContent(cards)
+        }
+    }
+
+    private func scrollingContent(_ cards: [OverviewCard]) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Overview.sectionSpacing) {
                 if let message = viewModel.lastErrorMessage {

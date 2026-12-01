@@ -3,6 +3,7 @@ import SwiftUI
 
 struct WorkspacesView: View {
     let environment: AppEnvironment
+    let chrome: SectionChrome
 
     @Query(sort: \Workspace.createdAt) private var workspaces: [Workspace]
 
@@ -29,7 +30,6 @@ struct WorkspacesView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
             content
         }
         // The popover's + button lands here.
@@ -91,14 +91,9 @@ struct WorkspacesView: View {
 
     // MARK: Pieces
 
+    /// The count stands in for the section's description, since it says more.
     private var header: some View {
-        HStack(spacing: Theme.Spacing.medium) {
-            Text(countSummary)
-                .font(Theme.Typography.rowSubtitle)
-                .foregroundStyle(.secondary)
-
-            Spacer()
-
+        SectionHeader(section: .workspaces, subtitle: countSummary, chrome: chrome) {
             Button {
                 openNewWorkspace(folder: "")
             } label: {
@@ -108,7 +103,6 @@ struct WorkspacesView: View {
             .keyboardShortcut("n", modifiers: .command)
             .help("Add a project as a workspace")
         }
-        .padding(Theme.Spacing.medium)
     }
 
     @ViewBuilder

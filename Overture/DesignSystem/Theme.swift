@@ -10,9 +10,6 @@ enum Theme {
         static let medium: CGFloat = 12
         static let large: CGFloat = 16
         static let section: CGFloat = 24
-        /// Between the toolbar's glyphs. Taken from the reference bar, which runs 22pt
-        /// between its icons at 1x.
-        static let toolbarGap: CGFloat = 22
     }
 
     enum Radius {
@@ -42,12 +39,23 @@ enum Theme {
         static let sidebarWidth: CGFloat = 196
         static let sidebarMaximumWidth: CGFloat = 260
         static let detailMinimumWidth: CGFloat = 620
-        /// The unified toolbar's band, measured: AppKit grows the titlebar to this and
-        /// centres the window controls in it.
-        static let titlebarHeight: CGFloat = 52
-        /// Toolbar glyph size. The reference bar's icons measure about 16pt tall at 1x,
-        /// well above the ~13pt a toolbar button defaults to.
-        static let toolbarGlyph: CGFloat = 16
+        /// Space above the section header and the sidebar's brand row, below the window's
+        /// safe area. The window has no title bar band, so this is what keeps the header
+        /// clear of the window controls when the sidebar is hidden.
+        static let sectionHeaderTopInset: CGFloat = 16
+        /// The section header row and the sidebar's brand row share this height, so the
+        /// logo and the page title sit on one line across the window.
+        static let sectionHeaderRowHeight: CGFloat = 38
+        /// The header's square buttons and the section icon beside them.
+        static let sectionHeaderTile: CGFloat = 32
+        static let sectionHeaderGlyph: CGFloat = 15
+        static let sidebarRowHeight: CGFloat = 34
+        /// The wordmark's drawn height, inside the 38pt brand row. Its artwork is 284x90 at
+        /// 2x, so this draws it about 114pt wide.
+        static let sidebarWordmarkHeight: CGFloat = 36
+        static let sidebarRowIcon: CGFloat = 16
+        /// Fixed icon column, so every row's title starts at the same x.
+        static let sidebarRowIconColumn: CGFloat = 22
     }
 
     /// The overview dashboard's compact cards and grid.
@@ -77,7 +85,10 @@ enum Theme {
         static let cardValue = Font.system(size: 26, weight: .semibold, design: .rounded)
         static let cardCaption = Font.system(size: 11, weight: .regular)
         static let tag = Font.system(size: 9, weight: .semibold)
-        static let headerTitle = Font.system(size: 13, weight: .semibold)
+        static let sectionHeaderTitle = Font.system(size: 20, weight: .bold)
+        static let sectionHeaderSubtitle = Font.system(size: 12, weight: .regular)
+        static let sidebarRow = Font.system(size: 14, weight: .regular)
+        static let sidebarBadge = Font.system(size: 11, weight: .medium).monospacedDigit()
 
         static let overviewHeading = Font.system(size: 15, weight: .semibold)
         static let overviewCount = Font.system(size: 13, weight: .regular).monospacedDigit()
@@ -114,15 +125,13 @@ enum Theme {
             endPoint: .bottom
         )
 
-        /// The top bar, a step lighter than the pane beneath it so it lifts off the
-        /// content rather than capping it with something darker.
-        static func bar(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color(red: 0.188, green: 0.200, blue: 0.227)
-                : Color(red: 0.996, green: 0.996, blue: 1.000)
+        /// The selected sidebar row's rounded fill: a neutral step over the glass rather
+        /// than the accent colour.
+        static func sidebarSelection(_ scheme: ColorScheme) -> Color {
+            scheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.07)
         }
 
-        /// Where the detail pane's gradient starts, directly under the bar.
+        /// Where the detail pane's gradient starts, at the top of the window.
         static func top(_ scheme: ColorScheme) -> Color {
             scheme == .dark
                 ? Color(red: 0.125, green: 0.133, blue: 0.153)

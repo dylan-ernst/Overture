@@ -5,6 +5,7 @@ struct SettingsView: View {
 
     /// Read only, and only for the hidden port count. Settings changes nothing about a scan.
     let coordinator: ScanCoordinator
+    let chrome: SectionChrome
 
     @State private var isConfirmingReset = false
 
@@ -15,6 +16,13 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            SectionHeader(section: .settings, subtitle: MainSection.settings.subtitle, chrome: chrome)
+            form
+        }
+    }
+
+    private var form: some View {
         Form {
             refreshSection
             visibilitySection

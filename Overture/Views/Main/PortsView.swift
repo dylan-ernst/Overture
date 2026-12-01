@@ -2,28 +2,29 @@ import SwiftUI
 
 struct PortsView: View {
     let environment: AppEnvironment
+    let chrome: SectionChrome
 
     @State private var viewModel: PortsViewModel
 
-    init(environment: AppEnvironment) {
+    init(environment: AppEnvironment, chrome: SectionChrome) {
         self.environment = environment
+        self.chrome = chrome
         _viewModel = State(initialValue: PortsViewModel(coordinator: environment.coordinator))
     }
 
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            Divider()
             content
         }
     }
 
+    /// The section header with this screen's own controls on its trailing side. The search
+    /// gives up width first, so the title keeps its place on a narrow window.
     private var toolbar: some View {
-        HStack(spacing: Theme.Spacing.medium) {
+        SectionHeader(section: .ports, subtitle: MainSection.ports.subtitle, chrome: chrome) {
             SearchField(placeholder: "Search ports, services, PIDs", text: $viewModel.query)
-                .frame(maxWidth: 320)
-
-            Spacer()
+                .frame(minWidth: 120, maxWidth: 240)
 
             Toggle("Everything", isOn: Binding(
                 get: { environment.settings.showAllPorts },
@@ -51,7 +52,6 @@ struct PortsView: View {
             .buttonStyle(.borderless)
             .help(viewModel.ascending ? "Ascending" : "Descending")
         }
-        .padding(Theme.Spacing.medium)
     }
 
     @ViewBuilder
