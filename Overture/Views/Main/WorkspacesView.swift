@@ -12,6 +12,11 @@ struct WorkspacesView: View {
     @State private var pendingServiceDeletion: WorkspaceService?
     @State private var errorMessage: String?
 
+    /// Folders of the workspaces left open, one per line. Keyed by folder because one folder
+    /// belongs to one workspace and it survives a relaunch; a workspace pointed at a new folder
+    /// simply starts folded again.
+    @AppStorage("workspaces.expandedFolders") private var expandedFoldersStorage = ""
+
     /// Running projects not yet in a workspace. Offered first, so the usual way to make one
     /// is a single click on something the user already runs rather than a blank form.
     private var suggestions: [ProjectLocation] {
@@ -128,6 +133,8 @@ struct WorkspacesView: View {
                             workspace: workspace,
                             runner: environment.runner,
                             lifecycle: environment.lifecycle,
+                            isExpanded: expandedFolders.contains(workspace.directoryPath),
+                            onToggle: { toggleExpanded(workspace) },
                             onEdit: { editor = .edit(workspace) },
                             onDelete: { pendingDeletion = workspace },
                             onAddService: { openNewService(in: workspace) },
@@ -204,7 +211,22 @@ struct WorkspacesView: View {
         workspace.services.filter(environment.runner.isActive).count
     }
 
+    private var expandedFolders: Set<String> {
+        Set(expandedFoldersStorage.split(separator: "\n").map(String.init))
+    }
+
     // MARK: Actions
+
+    /// Also drops folders no workspace uses any more, so deleted workspaces don't pile up.
+    private func toggleExpanded(_ workspace: Workspace) {
+        var open = expandedFolders.intersection(workspaces.map(\.directoryPath))
+        if open.remove(workspace.directoryPath) == nil {
+            open.insert(workspace.directoryPath)
+        }
+        withAnimation(Theme.Motion.standard) {
+            expandedFoldersStorage = open.sorted().joined(separator: "\n")
+        }
+    }
 
     private func openNewWorkspace(folder: String) {
         do {

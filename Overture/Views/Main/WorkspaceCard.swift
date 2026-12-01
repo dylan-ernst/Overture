@@ -1,10 +1,13 @@
 import SwiftUI
 
-/// One workspace: its header row, the services it runs, and a way to add another.
+/// One workspace: its header row, then, when opened, the services it runs and a way to add
+/// another. Clicking the header opens and closes it; its buttons never do.
 struct WorkspaceCard: View {
     let workspace: Workspace
     let runner: ServiceRunner
     let lifecycle: WorkspaceLifecycle
+    let isExpanded: Bool
+    let onToggle: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
     let onAddService: () -> Void
@@ -19,6 +22,8 @@ struct WorkspaceCard: View {
                 workspace: workspace,
                 runningCount: workspace.services.filter(runner.isActive).count,
                 isBusy: lifecycle.isBusy(workspace),
+                isExpanded: isExpanded,
+                onToggle: onToggle,
                 onStartAll: { Task { await lifecycle.startWorkspace(workspace) } },
                 onStopAll: { Task { await lifecycle.stopWorkspace(workspace) } },
                 onRestartAll: { Task { await lifecycle.restartWorkspace(workspace) } },
@@ -26,11 +31,37 @@ struct WorkspaceCard: View {
                 onDelete: onDelete
             )
 
-            if !workspace.services.isEmpty {
-                Divider()
-                    .padding(.horizontal, Theme.Spacing.small)
-                    .padding(.vertical, Theme.Spacing.tight)
+            // A Layout rather than an `if`, so the services are uncovered on the same curve the
+            // card grows by instead of appearing at full height on the first frame.
+            RevealLayout(fraction: isExpanded ? 1 : 0) {
+                serviceList
+            }
+            .clipped()
+            .opacity(isExpanded ? 1 : 0)
+            .allowsHitTesting(isExpanded)
+            .accessibilityHidden(!isExpanded)
+        }
+        .padding(Theme.Spacing.small)
+        .background {
+            RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
+                .fill(Theme.Surface.card(colorScheme))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
+                .strokeBorder(Theme.Surface.cardStroke(colorScheme), lineWidth: 1)
+        }
+        // Declared here as well as wrapped around the toggle, so a change that arrives from
+        // UserDefaults rather than a click still animates instead of snapping.
+        .animation(Theme.Motion.standard, value: isExpanded)
+    }
 
+    private var serviceList: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Divider()
+                .padding(.horizontal, Theme.Spacing.small)
+                .padding(.vertical, Theme.Spacing.tight)
+
+            if !workspace.services.isEmpty {
                 ForEach(workspace.orderedServices) { service in
                     WorkspaceServiceRow(
                         service: service,
@@ -57,15 +88,6 @@ struct WorkspaceCard: View {
             .padding(.vertical, Theme.Spacing.tight)
             .help("Add a command this workspace runs, such as its dev server")
         }
-        .padding(Theme.Spacing.small)
-        .background {
-            RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
-                .fill(Theme.Surface.card(colorScheme))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
-                .strokeBorder(Theme.Surface.cardStroke(colorScheme), lineWidth: 1)
-        }
     }
 
     /// Names of what this service waits for, in the workspace's order.
@@ -80,6 +102,8 @@ private struct WorkspaceHeaderRow: View {
     let workspace: Workspace
     let runningCount: Int
     let isBusy: Bool
+    let isExpanded: Bool
+    let onToggle: () -> Void
     let onStartAll: () -> Void
     let onStopAll: () -> Void
     let onRestartAll: () -> Void
@@ -97,6 +121,70 @@ private struct WorkspaceHeaderRow: View {
     }
 
     var body: some View {
+        HStack(spacing: Theme.Spacing.medium) {
+            disclosure
+
+            Spacer(minLength: Theme.Spacing.small)
+
+            HStack(spacing: Theme.Spacing.tight) {
+                RowIconButton(symbolName: "folder", help: "Open the project folder in Finder", action: openFolder)
+                    .disabled(!folderExists)
+                RowIconButton(symbolName: "pencil", help: "Edit workspace", action: onEdit)
+                RowIconButton(symbolName: "trash", help: "Delete workspace", tone: .red, action: onDelete)
+            }
+            .opacity(isHovering ? 1 : 0)
+            .animation(Theme.Motion.standard, value: isHovering)
+
+            // Always visible, like a service row's run button: it is the card's main action.
+            workspaceControls
+
+            Image(systemName: "chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                .frame(width: 14, height: 14)
+                .help(isExpanded ? "Hide services" : "Show services")
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, Theme.Spacing.small)
+        .padding(.vertical, Theme.Spacing.small)
+        .background {
+            RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous)
+                .fill(Color.primary.opacity(isHovering ? 0.06 : 0))
+        }
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+        .animation(Theme.Motion.standard, value: isHovering)
+        .onTapGesture(perform: onToggle)
+        .contextMenu {
+            Button(isExpanded ? "Hide Services" : "Show Services", action: onToggle)
+            Divider()
+            if !workspace.services.isEmpty {
+                Button("Start All", action: onStartAll)
+                    .disabled(isBusy)
+                if runningCount > 0 {
+                    Button("Restart All", action: onRestartAll)
+                        .disabled(isBusy)
+                    Button("Stop All", action: onStopAll)
+                        .disabled(isBusy)
+                }
+                Divider()
+            }
+            Button("Edit Workspace", action: onEdit)
+            Button("Open Project Folder", action: openFolder)
+                .disabled(!folderExists)
+            Button("Copy Project Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(workspace.directoryPath, forType: .string)
+            }
+            Divider()
+            Button("Delete Workspace", role: .destructive, action: onDelete)
+        }
+    }
+
+    /// The icon and the name as one accessibility element that opens and closes the card. The
+    /// buttons stay outside it, so VoiceOver can still reach each of them on its own.
+    private var disclosure: some View {
         HStack(spacing: Theme.Spacing.medium) {
             WorkspaceIconTile(
                 symbolName: workspace.symbolName,
@@ -123,53 +211,11 @@ private struct WorkspaceHeaderRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-
-            Spacer(minLength: Theme.Spacing.small)
-
-            HStack(spacing: Theme.Spacing.tight) {
-                RowIconButton(symbolName: "folder", help: "Open the project folder in Finder", action: openFolder)
-                    .disabled(!folderExists)
-                RowIconButton(symbolName: "pencil", help: "Edit workspace", action: onEdit)
-                RowIconButton(symbolName: "trash", help: "Delete workspace", tone: .red, action: onDelete)
-            }
-            .opacity(isHovering ? 1 : 0)
-            .animation(Theme.Motion.standard, value: isHovering)
-
-            // Always visible, like a service row's run button: it is the card's main action.
-            workspaceControls
         }
-        .padding(.horizontal, Theme.Spacing.small)
-        .padding(.vertical, Theme.Spacing.small)
-        .background {
-            RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous)
-                .fill(Color.primary.opacity(isHovering ? 0.06 : 0))
-        }
-        .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
-        .animation(Theme.Motion.standard, value: isHovering)
-        .onTapGesture(count: 2, perform: onEdit)
-        .contextMenu {
-            if !workspace.services.isEmpty {
-                Button("Start All", action: onStartAll)
-                    .disabled(isBusy)
-                if runningCount > 0 {
-                    Button("Restart All", action: onRestartAll)
-                        .disabled(isBusy)
-                    Button("Stop All", action: onStopAll)
-                        .disabled(isBusy)
-                }
-                Divider()
-            }
-            Button("Edit Workspace", action: onEdit)
-            Button("Open Project Folder", action: openFolder)
-                .disabled(!folderExists)
-            Button("Copy Project Path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(workspace.directoryPath, forType: .string)
-            }
-            Divider()
-            Button("Delete Workspace", role: .destructive, action: onDelete)
-        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+        .accessibilityAction(named: isExpanded ? "Hide services" : "Show services", onToggle)
     }
 
     /// Start all when nothing is running; restart and stop all once anything is. A spinner
