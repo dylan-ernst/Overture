@@ -114,7 +114,7 @@ final class AppEnvironment {
         do {
             return try ModelContainer(for: schema)
         } catch {
-            activity.record(.failure, "Workspace storage could not be opened, so this session will not be saved.")
+            activity.record(.failure, "Workspace storage could not be opened, so this session will not be saved.", about: .system)
             do {
                 return try ModelContainer(
                     for: schema,

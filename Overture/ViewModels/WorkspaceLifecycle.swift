@@ -94,7 +94,7 @@ final class WorkspaceLifecycle {
         do {
             order = try graph.startOrder(for: targets)
         } catch {
-            activity.record(.failure, "\(workspace.name) could not start. \(error.localizedDescription) Edit one of them to break the loop.")
+            activity.record(.failure, "\(workspace.name) could not start. \(error.localizedDescription) Edit one of them to break the loop.", about: .workspace)
             return
         }
 
@@ -122,9 +122,9 @@ final class WorkspaceLifecycle {
         }
         if targets == nil {
             if failed == 0 {
-                activity.record(.success, "Started the \(workspace.name) workspace.")
+                activity.record(.success, "Started the \(workspace.name) workspace.", about: .workspace)
             } else {
-                activity.record(.warning, "\(order.count - failed) of \(order.count) services in \(workspace.name) are up. The messages above say why the rest are not.")
+                activity.record(.warning, "\(order.count - failed) of \(order.count) services in \(workspace.name) are up. The messages above say why the rest are not.", about: .workspace)
             }
         }
     }
@@ -154,7 +154,7 @@ final class WorkspaceLifecycle {
 
         if !strict, !runner.isActive(service), let port = service.expectedPort, await isListening(port) {
             runner.clearPending(service)
-            activity.record(.info, "\(ServiceRunner.label(for: service)) was not started: port \(port) is already listening, so it counts as up.")
+            activity.record(.info, "\(ServiceRunner.label(for: service)) was not started: port \(port) is already listening, so it counts as up.", about: ServiceRunner.subject(for: service))
             return .ready
         }
 
@@ -179,7 +179,7 @@ final class WorkspaceLifecycle {
         if await isListening(port) { return .ready }
 
         let seconds = Int(readyTimeout.components.seconds)
-        activity.record(.failure, "\(ServiceRunner.label(for: service)) did not open port \(port) within \(seconds) seconds. It is still running; anything that needs it was not started.")
+        activity.record(.failure, "\(ServiceRunner.label(for: service)) did not open port \(port) within \(seconds) seconds. It is still running; anything that needs it was not started.", about: ServiceRunner.subject(for: service))
         return .failed(root: service.name)
     }
 

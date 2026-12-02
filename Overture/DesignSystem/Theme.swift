@@ -77,6 +77,26 @@ enum Theme {
         static let sparklineHeight: CGFloat = 10
     }
 
+    /// The Logs screen's list, tabs and header buttons.
+    enum Logs {
+        static let cardRadius: CGFloat = 14
+        static let listInset: CGFloat = 8
+        static let rowHeight: CGFloat = 44
+        static let rowHorizontalPadding: CGFloat = 14
+        static let kindGlyph: CGFloat = 17
+        static let kindColumn: CGFloat = 22
+        /// Fixed, so every tag starts at the same x down the list.
+        static let tagColumn: CGFloat = 190
+        static let tagHeight: CGFloat = 26
+        static let tagIcon: CGFloat = 15
+        /// Wide enough for "59m ago" and "3h 05m ago".
+        static let timeColumn: CGFloat = 78
+        static let controlHeight: CGFloat = 38
+        static let tabHorizontalPadding: CGFloat = 18
+        static let headerButtonGlyph: CGFloat = 14
+        static let liveDot: CGFloat = 8
+    }
+
     enum Typography {
         static let rowTitle = Font.system(size: 13, weight: .medium)
         static let rowSubtitle = Font.system(size: 11, weight: .regular)
@@ -99,6 +119,12 @@ enum Theme {
         static let serviceCardMetric = Font.system(size: 11.5, weight: .regular).monospacedDigit()
         static let serviceCardAction = Font.system(size: 12, weight: .medium)
         static let activityRow = Font.system(size: 12, weight: .regular)
+
+        static let logMessage = Font.system(size: 13, weight: .regular)
+        static let logTag = Font.system(size: 12, weight: .regular)
+        static let logTime = Font.system(size: 12, weight: .regular).monospacedDigit()
+        static let logControl = Font.system(size: 13, weight: .regular)
+        static let logHeaderButton = Font.system(size: 13, weight: .medium)
 
         static let popoverTitle = Font.system(size: 15, weight: .bold)
         static let popoverSubtitle = Font.system(size: 11, weight: .regular)
@@ -171,6 +197,25 @@ enum Theme {
             scheme == .dark
                 ? Color(red: 0.80, green: 0.67, blue: 1.00)
                 : Color(red: 0.50, green: 0.29, blue: 0.84)
+        }
+
+        /// A selected log row: a blue wash, as in the reference, rather than the gray
+        /// the sidebar uses.
+        static func logSelection(_ scheme: ColorScheme) -> Color {
+            Color.blue.opacity(scheme == .dark ? 0.20 : 0.12)
+        }
+
+        static func logTag(_ scheme: ColorScheme) -> Color {
+            scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)
+        }
+
+        static func logTabSelection(_ scheme: ColorScheme) -> Color {
+            scheme == .dark ? Color.white.opacity(0.13) : Color.black.opacity(0.08)
+        }
+
+        /// The Live button's tint. Teal reads as "on" without competing with the green dot.
+        static func liveAccent(_ scheme: ColorScheme) -> Color {
+            scheme == .dark ? Color(red: 0.45, green: 0.75, blue: 0.85) : Color.teal
         }
 
         static func cardStroke(_ scheme: ColorScheme) -> Color {

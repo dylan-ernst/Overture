@@ -215,7 +215,9 @@ struct MainWindowView: View {
             SettingsView(settings: environment.settings, coordinator: environment.coordinator, chrome: chrome)
         case .workspaces:
             WorkspacesView(environment: environment, chrome: chrome)
-        case .docker, .homebrew, .logs:
+        case .logs:
+            LogsView(environment: environment, chrome: chrome)
+        case .docker, .homebrew:
             PlannedSectionView(section: selection, chrome: chrome)
         }
     }

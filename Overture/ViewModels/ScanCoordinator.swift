@@ -125,16 +125,16 @@ final class ScanCoordinator {
         } catch {
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             lastErrorMessage = message
-            activity.record(.failure, "Scan failed: \(message)")
+            activity.record(.failure, "Scan failed: \(message)", about: .system)
         }
     }
 
     private func recordChanges(from old: SystemSnapshot, to new: SystemSnapshot) {
         guard hasCompletedFirstScan else {
             hasCompletedFirstScan = true
-            activity.record(.info, "Found \(developerServices.count) development services.")
+            activity.record(.info, "Found \(developerServices.count) development services.", about: .system)
             for conflict in new.conflicts {
-                activity.record(.warning, "Port \(conflict.port) is held by \(conflict.summary).")
+                activity.record(.warning, "Port \(conflict.port) is held by \(conflict.summary).", about: .port(conflict.port))
             }
             return
         }
@@ -146,16 +146,16 @@ final class ScanCoordinator {
         }
 
         for service in new.services where !oldIDs.contains(service.id) && isRelevant(service) {
-            activity.record(.success, "\(service.displayName) started listening on port \(service.port).")
+            activity.record(.success, "\(service.displayName) started listening on port \(service.port).", about: .port(service.port))
         }
 
         for service in old.services where !newIDs.contains(service.id) && isRelevant(service) {
-            activity.record(.info, "\(service.displayName) on port \(service.port) stopped listening.")
+            activity.record(.info, "\(service.displayName) on port \(service.port) stopped listening.", about: .port(service.port))
         }
 
         let oldConflictPorts = Set(old.conflicts.map(\.port))
         for conflict in new.conflicts where !oldConflictPorts.contains(conflict.port) {
-            activity.record(.warning, "Port \(conflict.port) is held by \(conflict.summary).")
+            activity.record(.warning, "Port \(conflict.port) is held by \(conflict.summary).", about: .port(conflict.port))
         }
     }
 }

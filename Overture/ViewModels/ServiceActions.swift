@@ -41,14 +41,14 @@ final class ServiceActions {
     func openInBrowser(_ service: DevService) {
         guard let url = url(for: service) else { return }
         NSWorkspace.shared.open(url)
-        activity.record(.info, "Opened \(url.absoluteString).")
+        activity.record(.info, "Opened \(url.absoluteString).", about: .service(ActivityProject(service: service)))
     }
 
     func copy(_ text: String, describedAs description: String) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
-        activity.record(.info, "Copied \(description).")
+        activity.record(.info, "Copied \(description).", about: .service(nil))
     }
 
     /// Opens the project folder the service was started from. Separate from revealing the
@@ -56,7 +56,7 @@ final class ServiceActions {
     func openProjectFolder(_ service: DevService) {
         guard let root = service.project?.root else { return }
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: root)])
-        activity.record(.info, "Opened \(root) in Finder.")
+        activity.record(.info, "Opened \(root) in Finder.", about: .service(ActivityProject(service: service)))
     }
 
     func revealInFinder(_ service: DevService) {
@@ -88,10 +88,11 @@ final class ServiceActions {
                 .warning,
                 "\(signalled), and PID \(replacement) took port \(service.port) straight back. "
                     + "Something is keeping it alive, such as a launchd job, pm2 or a container restart policy, "
-                    + "so it has to be stopped through whatever manages it."
+                    + "so it has to be stopped through whatever manages it.",
+                about: .service(ActivityProject(service: service))
             )
         } else {
-            activity.record(forced ? .warning : .success, "\(signalled).")
+            activity.record(forced ? .warning : .success, "\(signalled).", about: .service(ActivityProject(service: service)))
         }
     }
 
@@ -119,7 +120,7 @@ final class ServiceActions {
         pendingTermination = nil
 
         guard let process = service.process else {
-            activity.record(.failure, "Overture could not read process \(service.pid), so it will not signal it.")
+            activity.record(.failure, "Overture could not read process \(service.pid), so it will not signal it.", about: .service(ActivityProject(service: service)))
             return
         }
 
@@ -131,11 +132,11 @@ final class ServiceActions {
             case .forceKilled:
                 await reportStop(of: service, forced: true)
             case .stillRunning:
-                activity.record(.warning, "\(service.displayName) on port \(service.port) is still running.")
+                activity.record(.warning, "\(service.displayName) on port \(service.port) is still running.", about: .service(ActivityProject(service: service)))
             }
         } catch {
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            activity.record(.failure, message)
+            activity.record(.failure, message, about: .service(ActivityProject(service: service)))
         }
     }
 }

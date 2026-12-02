@@ -74,7 +74,7 @@ final class WorkspaceStore {
         )
         context.insert(workspace)
         try save()
-        activity.record(.success, "Created the \(workspace.name) workspace.")
+        activity.record(.success, "Created the \(workspace.name) workspace.", about: .workspace)
         return workspace
     }
 
@@ -87,7 +87,7 @@ final class WorkspaceStore {
         workspace.prefersSymbol = draft.prefersSymbol
         workspace.tone = draft.tone
         try save()
-        activity.record(.info, "Updated the \(workspace.name) workspace.")
+        activity.record(.info, "Updated the \(workspace.name) workspace.", about: .workspace)
     }
 
     /// Removes the workspace and its services. Never touches the project folder or anything
@@ -105,7 +105,7 @@ final class WorkspaceStore {
         context.delete(workspace)
         try save()
         removeSecrets(of: serviceIDs, describedAs: "the \(name) workspace")
-        activity.record(.info, "Deleted the \(name) workspace. The project folder was not touched.")
+        activity.record(.info, "Deleted the \(name) workspace. The project folder was not touched.", about: .workspace)
     }
 
     // MARK: Services
@@ -130,7 +130,7 @@ final class WorkspaceStore {
             throw error
         }
 
-        activity.record(.success, "Added \(service.name) to \(workspace.name).")
+        activity.record(.success, "Added \(service.name) to \(workspace.name).", about: .workspace)
         return service
     }
 
@@ -157,10 +157,10 @@ final class WorkspaceStore {
             do {
                 try secrets.removeValue(for: key, service: service.serviceID)
             } catch {
-                activity.record(.warning, "\(key) for \(service.name) is no longer used but could not be removed from the Keychain: \(error.localizedDescription)")
+                activity.record(.warning, "\(key) for \(service.name) is no longer used but could not be removed from the Keychain: \(error.localizedDescription)", about: .workspace)
             }
         }
-        activity.record(.info, "Updated \(service.name) in \(workspace.name).")
+        activity.record(.info, "Updated \(service.name) in \(workspace.name).", about: .workspace)
     }
 
     func deleteService(_ service: WorkspaceService) throws {
@@ -177,7 +177,7 @@ final class WorkspaceStore {
         removeSecrets(of: [id], describedAs: name)
 
         let place = workspace.map { " from \($0.name)" } ?? ""
-        activity.record(.info, "Removed \(name)\(place).")
+        activity.record(.info, "Removed \(name)\(place).", about: .workspace)
     }
 
     /// The other services in a workspace, for the rules about names and ports that must not
@@ -257,7 +257,7 @@ final class WorkspaceStore {
             }
         } catch {
             undo()
-            activity.record(.failure, "A secret could not be stored in the Keychain: \(error.localizedDescription)")
+            activity.record(.failure, "A secret could not be stored in the Keychain: \(error.localizedDescription)", about: .workspace)
             throw StoreError.secretFailed(error.localizedDescription)
         }
 
@@ -271,7 +271,7 @@ final class WorkspaceStore {
             do {
                 try secrets.removeAll(service: id)
             } catch {
-                activity.record(.warning, "Secrets for \(description) could not be removed from the Keychain. They are labelled \"Overture:\" in Keychain Access. \(error.localizedDescription)")
+                activity.record(.warning, "Secrets for \(description) could not be removed from the Keychain. They are labelled \"Overture:\" in Keychain Access. \(error.localizedDescription)", about: .workspace)
             }
         }
     }
@@ -287,7 +287,7 @@ final class WorkspaceStore {
             try context.save()
         } catch {
             context.rollback()
-            activity.record(.failure, "A workspace change could not be saved: \(error.localizedDescription)")
+            activity.record(.failure, "A workspace change could not be saved: \(error.localizedDescription)", about: .workspace)
             throw StoreError.saveFailed(error.localizedDescription)
         }
     }

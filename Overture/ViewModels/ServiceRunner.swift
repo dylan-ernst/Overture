@@ -58,6 +58,9 @@ final class ServiceRunner {
 
     private var processes: [UUID: LaunchedProcess] = [:]
     private var labels: [UUID: String] = [:]
+    /// Kept beside the label for the same reason: a service can be renamed or deleted while
+    /// it runs, and its stop or exit should still be filed under the project it started in.
+    private var subjects: [UUID: ActivitySubject] = [:]
     private var stopRequested: Set<UUID> = []
 
     private let launcher: ServiceLaunching
@@ -107,17 +110,19 @@ final class ServiceRunner {
         guard !isActive(service) else { return }
 
         let label = Self.label(for: service)
+        let subject = Self.subject(for: service)
         do {
             let process = try launcher.launch(try launchSpec(for: service))
             processes[id] = process
             labels[id] = label
+            subjects[id] = subject
             states[id] = .running(pid: process.pid, startedAt: Date())
-            activity.record(.success, "Started \(label), pid \(process.pid).")
+            activity.record(.success, "Started \(label), pid \(process.pid).", about: subject)
             watch(process, id: id)
         } catch {
             let message = error.localizedDescription
             states[id] = .failedToStart(message)
-            activity.record(.failure, "\(label) could not start. \(message)")
+            activity.record(.failure, "\(label) could not start. \(message)", about: subject)
         }
     }
 
@@ -142,21 +147,21 @@ final class ServiceRunner {
 
             guard escalate ?? settings.forceQuitUnresponsive else {
                 keepRunning(serviceID, pid: pid, startedAt: startedAt)
-                activity.record(.warning, "\(label) did not stop and is still running. Turn on force quitting in Settings to stop it anyway.")
+                activity.record(.warning, "\(label) did not stop and is still running. Turn on force quitting in Settings to stop it anyway.", about: subjects[serviceID] ?? .service(nil))
                 return
             }
 
             try launcher.signal(group: group, SIGKILL)
             if await waitForGroupToEnd(group, within: .seconds(2)) {
-                activity.record(.warning, "\(label) did not stop within \(gracePeriod.formattedSeconds), so it was force quit.")
+                activity.record(.warning, "\(label) did not stop within \(gracePeriod.formattedSeconds), so it was force quit.", about: subjects[serviceID] ?? .service(nil))
                 await settle(serviceID, process)
                 return
             }
             keepRunning(serviceID, pid: pid, startedAt: startedAt)
-            activity.record(.failure, "\(label) could not be stopped, even by force quitting.")
+            activity.record(.failure, "\(label) could not be stopped, even by force quitting.", about: subjects[serviceID] ?? .service(nil))
         } catch {
             keepRunning(serviceID, pid: pid, startedAt: startedAt)
-            activity.record(.failure, "\(label) could not be stopped. \(error.localizedDescription)")
+            activity.record(.failure, "\(label) could not be stopped. \(error.localizedDescription)", about: subjects[serviceID] ?? .service(nil))
         }
     }
 
@@ -185,7 +190,7 @@ final class ServiceRunner {
     func markSkipped(_ service: WorkspaceService, because reason: String) {
         guard !isActive(service) else { return }
         states[service.serviceID] = .skipped(reason)
-        activity.record(.warning, "\(Self.label(for: service)) was not started. \(reason)")
+        activity.record(.warning, "\(Self.label(for: service)) was not started. \(reason)", about: Self.subject(for: service))
     }
 
     /// Drops what is remembered about a service that has been deleted. Only valid once it
@@ -194,6 +199,7 @@ final class ServiceRunner {
         guard !(states[serviceID]?.isActive ?? false) else { return }
         states[serviceID] = nil
         labels[serviceID] = nil
+        subjects[serviceID] = nil
     }
 
     // MARK: Private
@@ -247,7 +253,7 @@ final class ServiceRunner {
 
         if stopRequested.remove(id) != nil {
             states[id] = .stopped(at: Date())
-            activity.record(.info, "Stopped \(label).")
+            activity.record(.info, "Stopped \(label).", about: subjects[id] ?? .service(nil))
             return
         }
 
@@ -256,11 +262,11 @@ final class ServiceRunner {
         let lastLine = lastOutput.split(separator: "\n").last.map { " Last output: \($0)" } ?? ""
         switch exit {
         case .exited(code: 0):
-            activity.record(.info, "\(label) finished.")
+            activity.record(.info, "\(label) finished.", about: subjects[id] ?? .service(nil))
         case .exited(let code):
-            activity.record(.failure, "\(label) exited with code \(code).\(lastLine)")
+            activity.record(.failure, "\(label) exited with code \(code).\(lastLine)", about: subjects[id] ?? .service(nil))
         case .signalled(let signal):
-            activity.record(.failure, "\(label) was ended by signal \(signal).\(lastLine)")
+            activity.record(.failure, "\(label) was ended by signal \(signal).\(lastLine)", about: subjects[id] ?? .service(nil))
         }
     }
 
@@ -288,6 +294,10 @@ final class ServiceRunner {
             try? await Task.sleep(for: pollInterval)
         }
         return !launcher.isGroupAlive(group)
+    }
+
+    static func subject(for service: WorkspaceService) -> ActivitySubject {
+        .service(service.workspace.map(ActivityProject.init(workspace:)))
     }
 
     static func label(for service: WorkspaceService) -> String {

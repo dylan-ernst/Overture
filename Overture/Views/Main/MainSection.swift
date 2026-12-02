@@ -54,16 +54,13 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
     /// Nil when the section is live today.
     var plannedPhase: Int? {
         switch self {
-        case .overview, .workspaces, .ports, .settings: nil
-        case .logs: 2
+        case .overview, .workspaces, .ports, .logs, .settings: nil
         case .docker, .homebrew: 3
         }
     }
 
     var plannedSummary: String {
         switch self {
-        case .logs:
-            "Live output from every process Overture starts, with standard output and errors separated, search, and a retention limit."
         case .docker:
             "Containers and Compose projects: start, stop, restart, mapped ports, resource usage and live logs."
         case .homebrew:
