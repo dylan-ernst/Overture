@@ -41,6 +41,11 @@ struct MainWindowView: View {
             .frame(minWidth: minimumWidth)
             .navigationTitle(selection.title)
             .terminationConfirmation(environment.actions)
+            // Feeds the Docker screen and the sidebar count. Gated on the window being on
+            // screen, since this view, and so this task, outlives the window closing.
+            .task {
+                await environment.dockerModel.poll(while: { Self.isMainWindowVisible })
+            }
             // `initial` covers the window being built because of the request.
             .onChange(of: environment.requestedSection, initial: true) { _, requested in
                 guard let requested else { return }
@@ -196,10 +201,17 @@ struct MainWindowView: View {
         let count = switch section {
         case .ports: environment.coordinator.visibleServices.count
         case .overview: environment.coordinator.relevantConflicts.count
+        case .docker: environment.dockerModel.count(for: .running)
         default: 0
         }
 
         return count > 0 ? count : nil
+    }
+
+    /// Read from AppKit rather than view lifecycle, which a `Window` scene never reports
+    /// on close. Minimised counts as not visible.
+    private static var isMainWindowVisible: Bool {
+        NSApp.windows.contains { $0.identifier?.rawValue == windowID && $0.isVisible }
     }
 
     // MARK: Detail
@@ -217,7 +229,9 @@ struct MainWindowView: View {
             WorkspacesView(environment: environment, chrome: chrome)
         case .logs:
             LogsView(environment: environment, chrome: chrome)
-        case .docker, .homebrew:
+        case .docker:
+            DockerView(environment: environment, chrome: chrome)
+        case .homebrew:
             PlannedSectionView(section: selection, chrome: chrome)
         }
     }

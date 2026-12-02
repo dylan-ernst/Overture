@@ -97,6 +97,24 @@ enum Theme {
         static let liveDot: CGFloat = 8
     }
 
+    /// The Docker screen's container list and its logs sheet.
+    enum Docker {
+        static let cardRadius: CGFloat = 14
+        static let listInset: CGFloat = 8
+        static let rowHorizontalPadding: CGFloat = 12
+        /// Fixed columns, so ports, CPU, memory and buttons line up down the list.
+        static let portColumn: CGFloat = 130
+        static let cpuColumn: CGFloat = 84
+        static let memoryColumn: CGFloat = 70
+        static let actionColumn: CGFloat = 96
+        /// A project's services sit under its header, inset by this much.
+        static let projectIndent: CGFloat = 16
+        static let projectIcon: CGFloat = 28
+        static let maximumPortPills = 2
+        static let logsSheetWidth: CGFloat = 760
+        static let logsSheetHeight: CGFloat = 500
+    }
+
     enum Typography {
         static let rowTitle = Font.system(size: 13, weight: .medium)
         static let rowSubtitle = Font.system(size: 11, weight: .regular)
@@ -125,6 +143,7 @@ enum Theme {
         static let logTime = Font.system(size: 12, weight: .regular).monospacedDigit()
         static let logControl = Font.system(size: 13, weight: .regular)
         static let logHeaderButton = Font.system(size: 13, weight: .medium)
+        static let dockerLog = Font.system(size: 11.5, weight: .regular, design: .monospaced)
 
         static let popoverTitle = Font.system(size: 15, weight: .bold)
         static let popoverSubtitle = Font.system(size: 11, weight: .regular)

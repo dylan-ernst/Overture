@@ -6,11 +6,15 @@ struct Command: Sendable, Hashable {
     let executableURL: URL
     let arguments: [String]
     let timeout: Duration
+    /// Variables set on top of Overture's own environment, for a tool that looks up its
+    /// helpers on `PATH` (docker's credential helpers). Nil leaves the environment as is.
+    let environment: [String: String]?
 
-    init(path: String, arguments: [String], timeout: Duration = .seconds(10)) {
+    init(path: String, arguments: [String], timeout: Duration = .seconds(10), environment: [String: String]? = nil) {
         self.executableURL = URL(fileURLWithPath: path)
         self.arguments = arguments
         self.timeout = timeout
+        self.environment = environment
     }
 }
 
@@ -53,6 +57,9 @@ struct SystemCommandRunner: CommandRunning {
         process.executableURL = command.executableURL
         process.arguments = command.arguments
         process.standardInput = FileHandle.nullDevice
+        if let overrides = command.environment {
+            process.environment = ProcessInfo.processInfo.environment.merging(overrides) { _, new in new }
+        }
 
         let outputPipe = Pipe()
         let errorPipe = Pipe()

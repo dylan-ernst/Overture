@@ -11,8 +11,8 @@ everything below it is the plan, not a promise about today.
 | Phase | Theme | State |
 |---|---|---|
 | 1 | Foundation: architecture, menu bar, window, ports, processes, framework detection | Built |
-| 2 | Workspaces, persistence, service lifecycle, live logs | In progress |
-| 3 | Docker, Compose, Homebrew services, resource monitoring, health checks | Planned |
+| 2 | Workspaces, persistence, service lifecycle | Built |
+| 3 | Docker, Compose, Homebrew services, resource monitoring, health checks | In progress |
 | 4 | Notifications, shortcuts, import and export, tests, packaging, release | Planned |
 
 ## Principles
@@ -197,18 +197,23 @@ The differentiating feature. A workspace is a project and the services that make
 - [x] Start, stop and restart a whole workspace, and each service independently. Starting
       one service starts what it needs first; stopping a workspace stops each service after
       everything that needs it
-- [ ] Live log capture per service, standard output and error separated, bounded retention
-- [ ] Logs screen: search, filter, follow, pause follow, copy, export
-- [ ] Workspace status in the dropdown and on the overview
 - [x] Remove the Processes screen. The Overview covers the services that matter, and the screen had no Stop or CPU sort. Ports stays. Update the sidebar and the routing
 
 ## Phase 3: Integrations
 
-- [ ] Detect Docker and whether the daemon is running, with a clear state when it is not
-- [ ] Container list: running and stopped, image, status, mapped ports
-- [ ] Start, stop, restart a container, and stream its logs
-- [ ] Compose projects: up, down, per service control
-- [ ] Container CPU and memory
+- [x] Detect Docker and whether the daemon is running, with a clear state when it is not.
+      The CLI is found at a fixed list of install paths (Docker Desktop, Homebrew, OrbStack,
+      Rancher Desktop), never through `PATH`; a stopped daemon offers to open Docker Desktop
+- [x] Container list: running and stopped, image, status, mapped ports. Polled only while
+      the Docker screen is open
+- [x] Start, stop, restart a container, and follow its logs. Following is a bounded
+      `docker logs --timestamps --tail 500` every two seconds, both streams merged by time
+- [x] Compose projects: up, down, per service control. Projects are grouped from the labels
+      Compose leaves on its containers (folder and files included), so nothing parses a
+      Compose file; Up runs with the recorded files, Down asks first and keeps volumes, and
+      each service keeps its own container controls
+- [x] Container CPU and memory, from `docker stats --no-stream`, only while the Docker screen
+      is showing, with a 30 reading CPU sparkline per container
 - [ ] Homebrew services on both install paths, start, stop, restart
 - [ ] Per workspace resource roll up
 - [ ] Health checks: URL or TCP probe, with a per service state

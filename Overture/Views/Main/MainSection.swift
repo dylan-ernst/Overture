@@ -54,15 +54,13 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
     /// Nil when the section is live today.
     var plannedPhase: Int? {
         switch self {
-        case .overview, .workspaces, .ports, .logs, .settings: nil
-        case .docker, .homebrew: 3
+        case .overview, .workspaces, .ports, .docker, .logs, .settings: nil
+        case .homebrew: 3
         }
     }
 
     var plannedSummary: String {
         switch self {
-        case .docker:
-            "Containers and Compose projects: start, stop, restart, mapped ports, resource usage and live logs."
         case .homebrew:
             "Every Homebrew service on the machine, running or stopped, on both Apple Silicon and Intel install paths."
         default:
