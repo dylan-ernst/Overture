@@ -28,6 +28,8 @@ enum Theme {
         /// Fixed port column, so pills and actions line up down the whole popover.
         static let popoverPortColumn: CGFloat = 54
         static let popoverRowIcon: CGFloat = 16
+        /// The wordmark atop the popover header, about 82pt wide from the 284x90 artwork.
+        static let popoverWordmarkHeight: CGFloat = 26
         static let iconTile: CGFloat = 26
         static let statusDot: CGFloat = 7
         static let minimumWindowWidth: CGFloat = 900
@@ -145,7 +147,6 @@ enum Theme {
         static let logHeaderButton = Font.system(size: 13, weight: .medium)
         static let dockerLog = Font.system(size: 11.5, weight: .regular, design: .monospaced)
 
-        static let popoverTitle = Font.system(size: 15, weight: .bold)
         static let popoverSubtitle = Font.system(size: 11, weight: .regular)
         static let popoverControl = Font.system(size: 11.5, weight: .medium)
         static let groupTitle = Font.system(size: 13, weight: .semibold)

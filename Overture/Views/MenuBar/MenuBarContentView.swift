@@ -55,11 +55,8 @@ struct MenuBarContentView: View {
         let running = rows.filter(\.status.isUp).count
 
         return HStack(spacing: Theme.Spacing.small + 2) {
-            PopoverAppTile()
-
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Overture")
-                    .font(Theme.Typography.popoverTitle)
+            VStack(alignment: .leading, spacing: Theme.Spacing.hairline) {
+                PopoverWordmark()
                 Text("\(running) of \(rows.count) \(rows.count == 1 ? "service" : "services") running")
                     .font(Theme.Typography.popoverSubtitle)
                     .foregroundStyle(.secondary)
@@ -74,35 +71,15 @@ struct MenuBarContentView: View {
                     openMainWindow(at: .workspaces, newWorkspace: true)
                 }
 
-                Menu {
-                    Toggle(isOn: $viewModel.showsAllPorts) {
-                        Text(backgroundToggleTitle)
-                    }
-                    Divider()
-                    Button("Open Overture") { openMainWindow(at: nil) }
-                } label: {
-                    PopoverHeaderGlyph(symbolName: "slider.horizontal.3")
+                PopoverHeaderButton(symbolName: "slider.horizontal.3", help: "Open Overture") {
+                    openMainWindow(at: nil)
                 }
-                // A plain button style keeps the label exactly as drawn, so this matches
-                // the buttons beside it.
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("View options")
 
                 PopoverHeaderButton(symbolName: "gearshape", help: "Settings") {
                     openMainWindow(at: .settings)
                 }
             }
         }
-    }
-
-    /// Says how many are hidden, so the filter is never silent.
-    private var backgroundToggleTitle: String {
-        let count = viewModel.hiddenBackgroundCount
-        guard !viewModel.showsAllPorts, count > 0 else { return "Show Background Ports" }
-        return "Show Background Ports (\(count) hidden)"
     }
 
     /// Search on its own row, the filter under it. Each segment counts what it would show

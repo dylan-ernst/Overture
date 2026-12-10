@@ -3,15 +3,18 @@ import SwiftUI
 /// The small pieces of the popover's header and footer, all drawn on the same card surface
 /// so the popover reads as one set of controls.
 
-/// The app icon (the plated one from the Dock), at the start of the header.
-struct PopoverAppTile: View {
+/// The underlined Overture wordmark, the same artwork as the top of the main window's
+/// sidebar. A template image tinted with the primary label colour: the artwork is light
+/// text on transparent, so drawn as is it would vanish in light mode.
+struct PopoverWordmark: View {
     var body: some View {
-        // An appiconset can't be loaded by name with Image(_:), so take the icon AppKit already resolved.
-        Image(nsImage: NSApplication.shared.applicationIconImage)
+        Image("SidebarWordmark")
             .resizable()
             .scaledToFit()
-            .frame(width: 30, height: 30)
-            .accessibilityHidden(true)
+            .foregroundStyle(.primary)
+            .frame(height: Theme.Size.popoverWordmarkHeight)
+            .accessibilityLabel("Overture")
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
