@@ -46,6 +46,10 @@ struct MainWindowView: View {
             .task {
                 await environment.dockerModel.poll(while: { Self.isMainWindowVisible })
             }
+            // The same gate for the Homebrew screen and its count.
+            .task {
+                await environment.homebrewModel.poll(while: { Self.isMainWindowVisible })
+            }
             // `initial` covers the window being built because of the request.
             .onChange(of: environment.requestedSection, initial: true) { _, requested in
                 guard let requested else { return }
@@ -202,6 +206,7 @@ struct MainWindowView: View {
         case .ports: environment.coordinator.visibleServices.count
         case .overview: environment.coordinator.relevantConflicts.count
         case .docker: environment.dockerModel.count(for: .running)
+        case .homebrew: environment.homebrewModel.count(for: .running)
         default: 0
         }
 
@@ -232,7 +237,7 @@ struct MainWindowView: View {
         case .docker:
             DockerView(environment: environment, chrome: chrome)
         case .homebrew:
-            PlannedSectionView(section: selection, chrome: chrome)
+            HomebrewView(environment: environment, chrome: chrome)
         }
     }
 }

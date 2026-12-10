@@ -18,6 +18,8 @@ final class AppEnvironment {
     let docker: DockerControlling
     /// Shared by the Docker screen and the sidebar count, so both read one poll.
     let dockerModel: DockerViewModel
+    /// Shared by the Homebrew screen and the sidebar count, so both read one poll.
+    let homebrewModel: HomebrewViewModel
 
     /// Where the popover's header buttons asked the main window to go. The window takes
     /// it and clears it, whether it was already open or is opening because of the request.
@@ -31,10 +33,12 @@ final class AppEnvironment {
         coordinator: ScanCoordinator,
         actions: ServiceActions,
         modelContainer: ModelContainer,
-        docker: DockerControlling = DockerCLIClient(runner: SystemCommandRunner(), locator: DockerLocator())
+        docker: DockerControlling = DockerCLIClient(runner: SystemCommandRunner(), locator: DockerLocator()),
+        homebrew: HomebrewControlling = HomebrewCLIClient(runner: SystemCommandRunner(), locator: HomebrewLocator())
     ) {
         self.docker = docker
         self.dockerModel = DockerViewModel(client: docker, activity: activity)
+        self.homebrewModel = HomebrewViewModel(client: homebrew, activity: activity)
         self.settings = settings
         self.activity = activity
         self.coordinator = coordinator

@@ -51,20 +51,9 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// Nil when the section is live today.
-    var plannedPhase: Int? {
-        switch self {
-        case .overview, .workspaces, .ports, .docker, .logs, .settings: nil
-        case .homebrew: 3
-        }
-    }
+    /// Nil when the section is live today, which every section now is. Kept so a section
+    /// added before it is built can say so through `PlannedSectionView`.
+    var plannedPhase: Int? { nil }
 
-    var plannedSummary: String {
-        switch self {
-        case .homebrew:
-            "Every Homebrew service on the machine, running or stopped, on both Apple Silicon and Intel install paths."
-        default:
-            ""
-        }
-    }
+    var plannedSummary: String { "" }
 }

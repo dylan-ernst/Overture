@@ -91,7 +91,7 @@ Keychain holds the values.
 | Termination | `kill(2)`, SIGTERM then optional SIGKILL | None | Guard refuses system processes and other users' processes before any signal |
 | Framework detection | Signature table over executable name, command line and default port | None | Shows the real process name when uncertain |
 | Docker (phase 3) | `docker` CLI, detected at the usual install paths | None | Section states Docker is not installed or not running |
-| Homebrew (phase 3) | `brew services`, both `/opt/homebrew` and `/usr/local` | None | Section states Homebrew was not found |
+| Homebrew | `brew services`, both `/opt/homebrew` and `/usr/local` | None | Section states Homebrew was not found, or which install did not answer |
 
 ### Design system
 
@@ -214,7 +214,12 @@ The differentiating feature. A workspace is a project and the services that make
       each service keeps its own container controls
 - [x] Container CPU and memory, from `docker stats --no-stream`, only while the Docker screen
       is showing, with a 30 reading CPU sparkline per container
-- [ ] Homebrew services on both install paths, start, stop, restart
+- [x] Homebrew services on both install paths, start, stop, restart. Each install's
+      `brew services info --all --json` is read side by side, one failing never hides the
+      other, and each action goes to the brew of the service's own install. A running
+      service shows its pid and the ports the scan sees it holding. A service started with
+      sudo is shown but its controls are off, since Overture never uses root. Polled every
+      ten seconds, only while the main window is showing
 - [ ] Per workspace resource roll up
 - [ ] Health checks: URL or TCP probe, with a per service state
 
@@ -273,6 +278,6 @@ filter off.
 - `lsof` without root cannot see other users' sockets. Developer servers are the user's own, so this is not a practical limit.
 - UDP is scanned only when asked for, because an unfiltered UDP list is mostly system noise.
 - Resource figures come from `ps`, which reports CPU as a percentage of one core.
-- Stopping a supervised service does not stick. A launchd job with `KeepAlive`, which is what `brew services` installs, is back on the same port in about 0.1s under a new pid. Overture now watches the port after a stop and says so instead of reporting success, but actually stopping one means going through its manager. Doing that from Overture is phase 3, with the Homebrew integration.
+- Stopping a supervised service does not stick. A launchd job with `KeepAlive`, which is what `brew services` installs, is back on the same port in about 0.1s under a new pid. Overture now watches the port after a stop and says so instead of reporting success, but actually stopping one means going through its manager. For a Homebrew service, use Stop on the Homebrew screen, which goes through `brew services stop`.
 - A project is only found when the server's working directory is inside one. A process that changed directory to `/`, a server in a Docker container (whose working directory belongs to the container), and a loose script run from the home directory all correctly show no project rather than a guessed one.
 - A developer tool that ships as a GUI app and is not a recognized framework is hidden until its signature is added, for example an unrecognized server bundled inside an `.app`. The toggle reveals it, and the fix is a row in the signature table.

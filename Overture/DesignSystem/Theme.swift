@@ -117,6 +117,17 @@ enum Theme {
         static let logsSheetHeight: CGFloat = 500
     }
 
+    /// The Homebrew screen shares the Docker screen's card and row geometry, so the two read
+    /// as one family.
+    enum Homebrew {
+        static let cardRadius = Docker.cardRadius
+        static let listInset = Docker.listInset
+        static let rowHorizontalPadding = Docker.rowHorizontalPadding
+        static let portColumn = Docker.portColumn
+        static let actionColumn = Docker.actionColumn
+        static let maximumPortPills = Docker.maximumPortPills
+    }
+
     enum Typography {
         static let rowTitle = Font.system(size: 13, weight: .medium)
         static let rowSubtitle = Font.system(size: 11, weight: .regular)
