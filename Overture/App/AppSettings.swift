@@ -55,6 +55,7 @@ final class AppSettings {
         static let appearance = "appearance"
         static let showAllPorts = "showAllPorts"
         static let showPortCountInMenuBar = "showPortCountInMenuBar"
+        static let hideInactiveWorkspacesInPopover = "hideInactiveWorkspacesInPopover"
     }
 
     private let defaults: UserDefaults
@@ -89,6 +90,11 @@ final class AppSettings {
         didSet { defaults.set(showPortCountInMenuBar, forKey: Key.showPortCountInMenuBar) }
     }
 
+    /// Leaves workspaces with nothing running out of the popover, so it only lists what is up.
+    var hideInactiveWorkspacesInPopover: Bool {
+        didSet { defaults.set(hideInactiveWorkspacesInPopover, forKey: Key.hideInactiveWorkspacesInPopover) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: [
@@ -99,6 +105,7 @@ final class AppSettings {
             Key.appearance: Default.appearance.rawValue,
             Key.showAllPorts: Default.showAllPorts,
             Key.showPortCountInMenuBar: Default.showPortCountInMenuBar,
+            Key.hideInactiveWorkspacesInPopover: Default.hideInactiveWorkspacesInPopover,
         ])
 
         self.refreshInterval = RefreshInterval(rawValue: defaults.integer(forKey: Key.refreshInterval))
@@ -110,6 +117,7 @@ final class AppSettings {
             ?? Default.appearance
         self.showAllPorts = defaults.bool(forKey: Key.showAllPorts)
         self.showPortCountInMenuBar = defaults.bool(forKey: Key.showPortCountInMenuBar)
+        self.hideInactiveWorkspacesInPopover = defaults.bool(forKey: Key.hideInactiveWorkspacesInPopover)
     }
 
     /// True when nothing has been changed from what Overture ships with, so the settings
@@ -122,6 +130,7 @@ final class AppSettings {
             && appearance == Default.appearance
             && showAllPorts == Default.showAllPorts
             && showPortCountInMenuBar == Default.showPortCountInMenuBar
+            && hideInactiveWorkspacesInPopover == Default.hideInactiveWorkspacesInPopover
     }
 
     /// Puts every preference back to what Overture ships with.
@@ -136,6 +145,7 @@ final class AppSettings {
         appearance = Default.appearance
         showAllPorts = Default.showAllPorts
         showPortCountInMenuBar = Default.showPortCountInMenuBar
+        hideInactiveWorkspacesInPopover = Default.hideInactiveWorkspacesInPopover
     }
 }
 
@@ -149,4 +159,5 @@ private enum Default {
     static let appearance = AppearancePreference.system
     static let showAllPorts = false
     static let showPortCountInMenuBar = true
+    static let hideInactiveWorkspacesInPopover = false
 }

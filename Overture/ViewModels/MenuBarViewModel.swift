@@ -50,7 +50,21 @@ final class MenuBarViewModel {
                 }
             )
         }
-        return ServiceGrouping.groups(workspaces: summaries, live: coordinator.visibleServices)
+        let groups = ServiceGrouping.groups(workspaces: summaries, live: coordinator.visibleServices)
+        return settings.hideInactiveWorkspacesInPopover ? Self.hidingInactiveWorkspaces(groups) : groups
+    }
+
+    /// Drops workspace cards with nothing up. Applied before the search and filter, so the
+    /// header, segment counts and footer all count only what the popover can show. A failed
+    /// service keeps its workspace, so a start that just went wrong is never hidden.
+    nonisolated static func hidingInactiveWorkspaces(_ groups: [ServiceGroup]) -> [ServiceGroup] {
+        groups.filter { group in
+            guard group.kind == .workspace else { return true }
+            return group.rows.contains { row in
+                if case .failed = row.status { return true }
+                return row.status.isUp
+            }
+        }
     }
 
     /// What the popover draws, after the search and the filter.

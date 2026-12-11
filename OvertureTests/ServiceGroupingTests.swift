@@ -143,4 +143,24 @@ final class ServiceGroupingTests: XCTestCase {
         XCTAssertEqual(MenuBarViewModel.narrow(sample, query: "revu", filter: .all).flatMap(\.rows).count, 2)
         XCTAssertTrue(MenuBarViewModel.narrow(sample, query: "nothing-like-this", filter: .all).isEmpty)
     }
+
+    func testHidingInactiveWorkspacesKeepsRunningAndFailedOnes() {
+        let groups = ServiceGrouping.groups(
+            workspaces: [
+                workspace([service("frontend", port: 5173)]),
+                workspace([service("web", port: 3000)], directory: "/Users/dylan/Idle", name: "Idle"),
+                workspace([], directory: "/Users/dylan/Empty", name: "Client Portal"),
+                workspace(
+                    [service("api", port: 4000, state: .failedToStart("missing node"))],
+                    directory: "/Users/dylan/Broken", name: "Broken"
+                ),
+            ],
+            live: [live(port: 5173, root: revu), live(port: 5432, framework: .postgres)]
+        )
+
+        XCTAssertEqual(
+            MenuBarViewModel.hidingInactiveWorkspaces(groups).map(\.title),
+            ["RevuStudy", "Broken", "Other Services"]
+        )
+    }
 }

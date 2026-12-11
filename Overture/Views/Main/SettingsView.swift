@@ -105,6 +105,9 @@ struct SettingsView: View {
     private var menuBarSection: some View {
         Section("Menu bar") {
             Toggle("Show the service count next to the icon", isOn: $settings.showPortCountInMenuBar)
+            Toggle("Hide inactive workspaces in the popover", isOn: $settings.hideInactiveWorkspacesInPopover)
+
+            note("A workspace is inactive when none of its services is running, starting or stopping. One that just failed to start stays, so the error is not hidden.")
         }
     }
 

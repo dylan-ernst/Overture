@@ -35,6 +35,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.appearance, .system)
         XCTAssertFalse(settings.showAllPorts)
         XCTAssertTrue(settings.showPortCountInMenuBar)
+        XCTAssertFalse(settings.hideInactiveWorkspacesInPopover)
         XCTAssertTrue(settings.isUsingDefaults)
     }
 
@@ -47,6 +48,7 @@ final class AppSettingsTests: XCTestCase {
         settings.appearance = .dark
         settings.showAllPorts = true
         settings.showPortCountInMenuBar = false
+        settings.hideInactiveWorkspacesInPopover = true
 
         let next = reopened()
 
@@ -57,6 +59,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(next.appearance, .dark)
         XCTAssertTrue(next.showAllPorts)
         XCTAssertFalse(next.showPortCountInMenuBar)
+        XCTAssertTrue(next.hideInactiveWorkspacesInPopover)
         XCTAssertFalse(next.isUsingDefaults)
     }
 
