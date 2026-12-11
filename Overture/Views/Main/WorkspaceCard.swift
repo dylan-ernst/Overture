@@ -6,6 +6,9 @@ struct WorkspaceCard: View {
     let workspace: Workspace
     let runner: ServiceRunner
     let lifecycle: WorkspaceLifecycle
+    let health: HealthMonitor
+    /// What each running service uses, keyed by `serviceID`, from the latest scan.
+    let usage: [UUID: ResourceUsage]
     let isExpanded: Bool
     let onToggle: () -> Void
     let onEdit: () -> Void
@@ -21,6 +24,9 @@ struct WorkspaceCard: View {
             WorkspaceHeaderRow(
                 workspace: workspace,
                 runningCount: workspace.services.filter(runner.isActive).count,
+                usage: ResourceUsage.total(of: workspace.services.map(\.serviceID), in: usage),
+                // Running only: a status outlives its service until the monitor's next tick.
+                unhealthyCount: workspace.services.filter { runner.isActive($0) && health.status(of: $0)?.isHealthy == false }.count,
                 isBusy: lifecycle.isBusy(workspace),
                 isExpanded: isExpanded,
                 onToggle: onToggle,
@@ -66,6 +72,8 @@ struct WorkspaceCard: View {
                     WorkspaceServiceRow(
                         service: service,
                         state: runner.state(of: service),
+                        health: health.status(of: service),
+                        usage: usage[service.serviceID],
                         tone: workspace.tone,
                         dependencyNames: dependencyNames(of: service),
                         isLocked: lifecycle.isBusy(workspace),
@@ -101,6 +109,9 @@ struct WorkspaceCard: View {
 private struct WorkspaceHeaderRow: View {
     let workspace: Workspace
     let runningCount: Int
+    /// Everything the workspace's running services use together, or nil when none is measured.
+    let usage: ResourceUsage?
+    let unhealthyCount: Int
     let isBusy: Bool
     let isExpanded: Bool
     let onToggle: () -> Void
@@ -125,6 +136,10 @@ private struct WorkspaceHeaderRow: View {
             disclosure
 
             Spacer(minLength: Theme.Spacing.small)
+
+            if runningCount > 0, let usage {
+                ResourceMetrics(usage: usage, subject: "\(workspace.name)'s running services")
+            }
 
             HStack(spacing: Theme.Spacing.tight) {
                 RowIconButton(symbolName: "folder", help: "Open the project folder in Finder", action: openFolder)
@@ -248,7 +263,9 @@ private struct WorkspaceHeaderRow: View {
         case 1: count = "1 service"
         default: count = "\(workspace.services.count) services"
         }
-        return runningCount == 0 ? count : "\(count), \(runningCount) running"
+        guard runningCount > 0 else { return count }
+        let unhealthy = unhealthyCount > 0 ? ", \(unhealthyCount) unhealthy" : ""
+        return "\(count), \(runningCount) running\(unhealthy)"
     }
 
     private func openFolder() {
@@ -260,6 +277,9 @@ private struct WorkspaceHeaderRow: View {
 private struct WorkspaceServiceRow: View {
     let service: WorkspaceService
     let state: ServiceRunner.State?
+    /// The last health check while it runs, nil before the first or when it has none.
+    let health: HealthStatus?
+    let usage: ResourceUsage?
     let tone: AccentTone
     let dependencyNames: [String]
     /// A whole-workspace start or stop is running, so single controls wait for it.
@@ -297,6 +317,10 @@ private struct WorkspaceServiceRow: View {
                     if let port = service.expectedPort {
                         TechnologyTag(name: ":\(port)", tone: tone)
                     }
+
+                    if isActive, let health {
+                        HealthTag(status: health, check: HealthCheck(service: service))
+                    }
                 }
 
                 Text(subtitle)
@@ -312,6 +336,10 @@ private struct WorkspaceServiceRow: View {
             }
 
             Spacer(minLength: Theme.Spacing.small)
+
+            if isActive, let usage {
+                ResourceMetrics(usage: usage, subject: service.name)
+            }
 
             HStack(spacing: Theme.Spacing.tight) {
                 RowIconButton(symbolName: "pencil", help: "Edit service", action: onEdit)
@@ -401,5 +429,42 @@ private struct WorkspaceServiceRow: View {
             parts.append(env)
         }
         return parts.joined(separator: "  ·  ")
+    }
+}
+
+/// CPU and memory for a running service or a whole workspace, its child processes included.
+private struct ResourceMetrics: View {
+    let usage: ResourceUsage
+    let subject: String
+
+    private var help: String {
+        let processes = usage.processCount == 1 ? "1 process" : "\(usage.processCount) processes"
+        return "What \(subject) use\(subject.hasSuffix("services") ? "" : "s") across \(processes), from the last scan"
+    }
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.small) {
+            MetricLabel(symbolName: "cpu", value: Format.cpu(usage.cpuPercent), help: help)
+            MetricLabel(symbolName: "memorychip", value: Format.memory(usage.memoryBytes), help: help)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("CPU \(Format.cpu(usage.cpuPercent)), memory \(Format.memory(usage.memoryBytes))")
+    }
+}
+
+/// Healthy or Unhealthy beside a running service's name, with what the check found on hover.
+private struct HealthTag: View {
+    let status: HealthStatus
+    let check: HealthCheck?
+
+    var body: some View {
+        TechnologyTag(name: status.isHealthy ? "Healthy" : "Unhealthy", tone: status.isHealthy ? .green : .red)
+            .help(help)
+    }
+
+    private var help: String {
+        let what = check.map { "Checked \($0.summary) every few seconds. " } ?? ""
+        return "\(what)Last answer: \(status.detail)"
     }
 }

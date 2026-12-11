@@ -43,6 +43,8 @@ struct ServiceDraft: Equatable {
     /// As typed. Empty means the workspace folder.
     var workingDirectory: String = ""
     var portText: String = ""
+    /// As typed. Empty means the port, when there is one, is the health check.
+    var healthCheckText: String = ""
     var environment: [EnvironmentEntry] = []
     /// Services in the same workspace that must be ready before this one starts.
     var dependencyIDs: [UUID] = []
@@ -77,6 +79,8 @@ struct ServiceDraft: Equatable {
         case portOutOfRange
         case portNeedsRoot
         case portInUse(by: String)
+        case healthCheckNotAURL
+        case healthCheckNotLocal
         case missingKey
         case invalidKey(String)
         case duplicateKey(String)
@@ -95,6 +99,8 @@ struct ServiceDraft: Equatable {
             case .portOutOfRange: "The port must be between 1024 and 65535."
             case .portNeedsRoot: "Ports below 1024 need root, which Overture never uses."
             case .portInUse(let name): "\(name) already expects this port."
+            case .healthCheckNotAURL: "The health check must be an http or https URL, such as http://localhost:3000/health."
+            case .healthCheckNotLocal: "The health check must be on this machine: localhost, 127.0.0.1 or ::1. Overture never sends anything off it."
             case .missingKey: "A variable has a value but no name."
             case .invalidKey(let key): "\(key) is not a valid variable name. Use letters, digits and underscores, not starting with a digit."
             case .duplicateKey(let key): "\(key) is set more than once."
@@ -117,6 +123,7 @@ struct ServiceDraft: Equatable {
         command = service.command
         workingDirectory = service.workingDirectory
         portText = service.expectedPort.map(String.init) ?? ""
+        healthCheckText = service.healthCheckURL ?? ""
         dependencyIDs = service.dependencyIDs
         serviceID = service.serviceID
 
@@ -144,6 +151,12 @@ struct ServiceDraft: Equatable {
         let text = portText.trimmingCharacters(in: .whitespaces)
         guard let port = Int(text), (1024...65535).contains(port) else { return nil }
         return port
+    }
+
+    /// What will be saved: the trimmed URL, or nil when blank.
+    var healthCheckURL: String? {
+        let text = healthCheckText.trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? nil : text
     }
 
     /// The rows that will be saved: blank ones dropped, names trimmed.
@@ -202,6 +215,7 @@ struct ServiceDraft: Equatable {
         }
 
         problems += portProblems(siblings: siblings)
+        problems += healthCheckProblems()
         problems += environmentProblems()
         problems += dependencyProblems(siblings: siblings)
         return problems
@@ -238,6 +252,15 @@ struct ServiceDraft: Equatable {
         guard (1024...65535).contains(port) else { return [.portOutOfRange] }
         if let owner = siblings.first(where: { $0.port == port }) { return [.portInUse(by: owner.name)] }
         return []
+    }
+
+    private func healthCheckProblems() -> [Problem] {
+        guard let text = healthCheckURL else { return [] }
+        switch HealthCheck.parseURL(text) {
+        case .success: return []
+        case .failure(.notAURL): return [.healthCheckNotAURL]
+        case .failure(.notLocal): return [.healthCheckNotLocal]
+        }
     }
 
     private func environmentProblems() -> [Problem] {

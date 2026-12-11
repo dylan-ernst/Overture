@@ -13,6 +13,10 @@ struct SystemProcess: Identifiable, Hashable, Sendable {
     let executablePath: String
     /// Full command line, argv joined with spaces.
     let commandLine: String
+    /// Process group id. A workspace service leads its own group, so everything it started
+    /// shares this, which is how its children are counted toward it. Zero when unknown,
+    /// which never matches a group Overture launched.
+    var processGroup: Int32 = 0
 
     var id: Int32 { pid }
 

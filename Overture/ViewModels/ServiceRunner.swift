@@ -102,6 +102,12 @@ final class ServiceRunner {
         states.values.filter(\.isActive).count
     }
 
+    /// The process group of every service Overture is running, so what each one uses can be
+    /// added up from the scan, its children included.
+    var processGroups: [UUID: Int32] {
+        processes.mapValues(\.processGroup)
+    }
+
     /// Starts the service unless it is already running. The outcome, including why it could
     /// not start, lands in `states` and the activity list rather than being thrown, because
     /// the row that was clicked is where the user is looking.

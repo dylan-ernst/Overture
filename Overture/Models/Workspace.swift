@@ -69,10 +69,11 @@ final class WorkspaceService {
     var environmentValues: [String: String] = [:]
     var expectedPort: Int?
     var startupOrder: Int = 0
-    /// `serviceID`s of services in the same workspace that must be ready first. Until health
-    /// checks arrive in phase 3, ready means the dependency's expected port is listening.
+    /// `serviceID`s of services in the same workspace that must be ready first: the expected
+    /// port is listening and, when there is one, the health check URL answers.
     var dependencyIDs: [UUID] = []
-    /// Optional URL polled to decide whether the service came up.
+    /// Optional loopback URL polled while the service runs and before anything that needs it
+    /// starts. Without one, the expected port is the health check.
     var healthCheckURL: String?
 
     var workspace: Workspace?

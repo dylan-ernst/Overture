@@ -6,8 +6,8 @@ import SwiftData
 /// which still owns every process.
 ///
 /// A service starts once everything it waits for is ready, so services that do not depend on
-/// each other start together. Ready means the expected port is listening; a service with no
-/// expected port is ready once it has launched. When a service fails to come up, everything
+/// each other start together. Ready means the expected port is listening and, when the service
+/// has a health check URL, that URL answers; a service with neither is ready once it has launched. When a service fails to come up, everything
 /// that needs it is skipped with the reason, and what is already running is left alone.
 @MainActor
 @Observable
@@ -27,6 +27,8 @@ final class WorkspaceLifecycle {
     /// Whether anything is listening on a TCP port right now, read fresh rather than from the
     /// last scan, which can be seconds old.
     private let isListening: @MainActor (Int) async -> Bool
+    /// Whether a health check passes. Nil skips URL checks, so readiness is the port alone.
+    private let isHealthy: (@MainActor (HealthCheck) async -> Bool)?
     private let readyTimeout: Duration
     private let pollInterval: Duration
 
@@ -34,12 +36,14 @@ final class WorkspaceLifecycle {
         runner: ServiceRunner,
         activity: ActivityLog,
         isListening: @escaping @MainActor (Int) async -> Bool,
+        isHealthy: (@MainActor (HealthCheck) async -> Bool)? = nil,
         readyTimeout: Duration = .seconds(60),
         pollInterval: Duration = .milliseconds(500)
     ) {
         self.runner = runner
         self.activity = activity
         self.isListening = isListening
+        self.isHealthy = isHealthy
         self.readyTimeout = readyTimeout
         self.pollInterval = pollInterval
     }
@@ -139,7 +143,7 @@ final class WorkspaceLifecycle {
         graph: ServiceGraph,
         strict: Bool
     ) async -> Outcome {
-        if runner.isActive(service) { return await waitUntilReady(service) }
+        if runner.isActive(service) { return await waitUntilReady(service, launched: true) }
 
         for dependency in dependencies {
             if case .failed(let root) = await dependency.outcome.value {
@@ -154,33 +158,56 @@ final class WorkspaceLifecycle {
 
         if !strict, !runner.isActive(service), let port = service.expectedPort, await isListening(port) {
             runner.clearPending(service)
-            activity.record(.info, "\(ServiceRunner.label(for: service)) was not started: port \(port) is already listening, so it counts as up.", about: ServiceRunner.subject(for: service))
-            return .ready
+            // Whatever holds the port still has to answer the health URL, when there is one.
+            let outcome = await waitUntilReady(service, launched: false)
+            if case .ready = outcome {
+                activity.record(.info, "\(ServiceRunner.label(for: service)) was not started: port \(port) is already listening, so it counts as up.", about: ServiceRunner.subject(for: service))
+            }
+            return outcome
         }
 
         runner.start(service)
         // The runner has recorded why it could not start.
         guard runner.isActive(service) else { return .failed(root: service.name) }
-        return await waitUntilReady(service)
+        return await waitUntilReady(service, launched: true)
     }
 
-    /// Bounded: a fixed number of checks, so a service that never opens its port cannot hold
-    /// the rest of the workspace forever.
-    private func waitUntilReady(_ service: WorkspaceService) async -> Outcome {
-        guard let port = service.expectedPort else { return .ready }
+    /// Bounded: a fixed number of checks, so a service that never opens its port or never
+    /// answers its health check cannot hold the rest of the workspace forever. `launched` is
+    /// false for a port something else already holds, which Overture cannot watch exit.
+    private func waitUntilReady(_ service: WorkspaceService, launched: Bool) async -> Outcome {
+        let port = service.expectedPort
+        let url = healthURL(of: service)
+        guard port != nil || url != nil else { return .ready }
 
         let attempts = max(1, Int(readyTimeout / pollInterval))
-        for _ in 0..<attempts {
-            if await isListening(port) { return .ready }
+        var missing: String?
+        for attempt in 0...attempts {
+            missing = await unmetReadiness(port: port, url: url)
+            if missing == nil { return .ready }
+            guard attempt < attempts else { break }
             // It ended on its own; the runner has recorded how and its last output.
-            guard runner.isActive(service) else { return .failed(root: service.name) }
+            guard !launched || runner.isActive(service) else { return .failed(root: service.name) }
             try? await Task.sleep(for: pollInterval)
         }
-        if await isListening(port) { return .ready }
 
         let seconds = Int(readyTimeout.components.seconds)
-        activity.record(.failure, "\(ServiceRunner.label(for: service)) did not open port \(port) within \(seconds) seconds. It is still running; anything that needs it was not started.", about: ServiceRunner.subject(for: service))
+        let rest = launched ? "It is still running; anything that needs it was not started." : "Anything that needs it was not started."
+        activity.record(.failure, "\(ServiceRunner.label(for: service)) did not \(missing ?? "come up") within \(seconds) seconds. \(rest)", about: ServiceRunner.subject(for: service))
         return .failed(root: service.name)
+    }
+
+    /// What is still missing, worded to follow "did not", or nil once the service is ready.
+    /// The port is checked first, since a URL cannot answer before its server is listening.
+    private func unmetReadiness(port: Int?, url: URL?) async -> String? {
+        if let port, !(await isListening(port)) { return "open port \(port)" }
+        if let url, let isHealthy, !(await isHealthy(.http(url))) { return "answer its health check at \(url.absoluteString)" }
+        return nil
+    }
+
+    private func healthURL(of service: WorkspaceService) -> URL? {
+        guard let text = service.healthCheckURL, case .success(let url) = HealthCheck.parseURL(text) else { return nil }
+        return url
     }
 
     /// Everything that waits for a service stops before it, so an app never loses its

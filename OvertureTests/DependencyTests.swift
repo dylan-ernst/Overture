@@ -226,6 +226,18 @@ private final class RecordingLauncher: ServiceLaunching, @unchecked Sendable {
     func isGroupAlive(_ group: Int32) -> Bool { base.isGroupAlive(group) }
 }
 
+/// A health check the test flips by hand, remembering what it was asked.
+@MainActor
+private final class HealthAnswers {
+    var isHealthy = false
+    private(set) var asked: [HealthCheck] = []
+
+    func ask(_ check: HealthCheck) -> Bool {
+        asked.append(check)
+        return isHealthy
+    }
+}
+
 @MainActor
 final class WorkspaceLifecycleTests: XCTestCase {
     private var container: ModelContainer!
@@ -380,6 +392,76 @@ final class WorkspaceLifecycleTests: XCTestCase {
         XCTAssertTrue(runner.isActive(db), "left running, since it may just be slow")
         XCTAssertEqual(runner.state(of: api), .skipped("Database did not start."))
         XCTAssertTrue(messages.contains { $0.contains("did not open port 54003 within 1 seconds") }, messages.joined(separator: "\n"))
+    }
+
+    func testAHealthURLHoldsADependentUntilItAnswers() async {
+        let health = HealthAnswers()
+        let lifecycle = WorkspaceLifecycle(
+            runner: runner,
+            activity: activity,
+            isListening: { [unowned self] in self.listening.contains($0) },
+            isHealthy: { check in health.ask(check) },
+            readyTimeout: .seconds(5),
+            pollInterval: .milliseconds(50)
+        )
+        let db = add("Database", "sleep 60", port: 54_005)
+        db.healthCheckURL = "http://localhost:54005/health"
+        let api = add("API", "sleep 60", after: [db])
+
+        let start = Task { await lifecycle.startWorkspace(workspace) }
+        let launched = await eventually { self.runner.isActive(db) }
+        XCTAssertTrue(launched)
+        listening.insert(54_005)
+        let asked = await eventually { !health.asked.isEmpty }
+        XCTAssertTrue(asked, "the URL is asked once the port is listening")
+        try? await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(runner.isActive(api), "a listening port is not enough while the URL does not answer")
+
+        health.isHealthy = true
+        await start.value
+        XCTAssertTrue(runner.isActive(api))
+        XCTAssertEqual(health.asked.first, .http(URL(string: "http://localhost:54005/health")!))
+    }
+
+    func testAPortAlreadyHeldStillHasToAnswerItsHealthURL() async {
+        let lifecycle = WorkspaceLifecycle(
+            runner: runner,
+            activity: activity,
+            isListening: { _ in true },
+            isHealthy: { _ in false },
+            readyTimeout: .seconds(1),
+            pollInterval: .milliseconds(50)
+        )
+        let db = add("Database", "sleep 68", port: 54_007)
+        db.healthCheckURL = "http://localhost:54007/health"
+        let api = add("API", "sleep 69", after: [db])
+
+        await lifecycle.startWorkspace(workspace)
+
+        XCTAssertEqual(launcher.launched, [], "the held port is not started over, and the API never got its turn")
+        XCTAssertEqual(runner.state(of: api), .skipped("Database did not start."))
+        XCTAssertTrue(messages.contains { $0.contains("did not answer its health check at http://localhost:54007/health within 1 seconds. Anything that needs it") }, messages.joined(separator: "\n"))
+        XCTAssertFalse(messages.contains { $0.contains("counts as up") })
+    }
+
+    func testAHealthURLThatNeverAnswersTimesOutAndSaysSo() async {
+        let lifecycle = WorkspaceLifecycle(
+            runner: runner,
+            activity: activity,
+            isListening: { _ in true },
+            isHealthy: { _ in false },
+            readyTimeout: .seconds(1),
+            pollInterval: .milliseconds(50)
+        )
+        let db = add("Database", "sleep 60")
+        db.healthCheckURL = "http://localhost:54006/health"
+        let api = add("API", "sleep 60", after: [db])
+
+        await lifecycle.startWorkspace(workspace)
+
+        XCTAssertTrue(runner.isActive(db), "left running, since it may just be slow")
+        XCTAssertEqual(runner.state(of: api), .skipped("Database did not start."))
+        XCTAssertTrue(messages.contains { $0.contains("did not answer its health check at http://localhost:54006/health within 1 seconds") }, messages.joined(separator: "\n"))
     }
 
     func testAPortAlreadyListeningCountsAsUp() async {

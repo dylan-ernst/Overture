@@ -68,11 +68,11 @@ struct ServiceRunStatus: View {
     private var helpText: String {
         switch state {
         case .exited(_, _, let lastOutput) where !lastOutput.isEmpty:
-            "Last output:\n\(lastOutput)\n\nFull logs arrive with the Logs screen."
+            "Last output:\n\(lastOutput)"
         case .failedToStart(let message), .skipped(let message):
             message
         case .waiting(let names):
-            "Starts once \(names) \(names.contains(" and ") ? "are" : "is") ready: its port is listening, or it has launched if it has no port."
+            "Starts once \(names) \(names.contains(" and ") ? "are" : "is") ready: its port is listening and its health URL answers, or it has launched if it has neither."
         default:
             ""
         }

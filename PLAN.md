@@ -12,7 +12,7 @@ everything below it is the plan, not a promise about today.
 |---|---|---|
 | 1 | Foundation: architecture, menu bar, window, ports, processes, framework detection | Built |
 | 2 | Workspaces, persistence, service lifecycle | Built |
-| 3 | Docker, Compose, Homebrew services, resource monitoring, health checks | In progress |
+| 3 | Docker, Compose, Homebrew services, resource monitoring, health checks | Built |
 | 4 | Notifications, shortcuts, import and export, tests, packaging, release | Planned |
 
 ## Principles
@@ -47,7 +47,7 @@ View (SwiftUI)
 Overture/
   App/            OvertureApp, AppDelegate, AppEnvironment, AppSettings, ActivityLog, AppActivationController
   Models/         ListeningPort, SystemProcess, DevService, DetectedFramework, PortConflict,
-                  SystemSnapshot, Workspace, WorkspaceService
+                  SystemSnapshot, Workspace, WorkspaceService, ResourceUsage, HealthCheck
   Services/
     Shell/        Command, CommandRunning, SystemCommandRunner
     Launching/    ServiceLaunching, LaunchSpec, LaunchedProcess, SpawnServiceLauncher
@@ -55,8 +55,10 @@ Overture/
     Processes/    ProcessInspecting, PSProcessInspector, PSOutputParser,
                   ProcessControlling, SignalProcessController, CriticalProcessGuard
     Detection/    FrameworkDetecting, FrameworkDetector, FrameworkSignature
+    Health/       HealthProbing, HealthProber
     SystemScanner (joins ports, processes and detection into one snapshot)
-  ViewModels/     ScanCoordinator, ServiceActions, ServiceFilter, ServiceRunner, WorkspaceStore, Ports/MenuBar models
+  ViewModels/     ScanCoordinator, ServiceActions, ServiceFilter, ServiceRunner, WorkspaceStore,
+                  WorkspaceLifecycle, HealthMonitor, Ports/MenuBar models
   DesignSystem/   Theme, Formatters, Components/
   Views/
     MenuBar/      StatusItemController, MenuBarContentView
@@ -91,6 +93,7 @@ Keychain holds the values.
 | Termination | `kill(2)`, SIGTERM then optional SIGKILL | None | Guard refuses system processes and other users' processes before any signal |
 | Framework detection | Signature table over executable name, command line and default port | None | Shows the real process name when uncertain |
 | Docker (phase 3) | `docker` CLI, detected at the usual install paths | None | Section states Docker is not installed or not running |
+| Health checks | `URLSession` GET to a loopback URL, or an `NWConnection` to `localhost:<port>` | None | An unhealthy status with the reason, never a thrown error |
 | Homebrew | `brew services`, both `/opt/homebrew` and `/usr/local` | None | Section states Homebrew was not found, or which install did not answer |
 
 ### Design system
@@ -150,7 +153,8 @@ The differentiating feature. A workspace is a project and the services that make
 - **Quitting with services running asks**, with "Stop them" as the default. Leaving them
   running is not offered, since Overture would lose track of what it owns.
 - **Ready, for a dependency, means its expected port is listening**, with a timeout. A
-  service with no expected port is ready once it has launched. Real health checks are phase 3.
+  service with no expected port is ready once it has launched. Phase 3 added the health URL:
+  a service that has one is ready only once it answers, even when its port was already held.
 - **A failure skips what needs it and leaves the rest alone.** When a service fails to start,
   exits, or does not open its port within 60 seconds, everything that depends on it is
   marked "Not started" with the reason, services that do not depend on it carry on, and
@@ -220,8 +224,20 @@ The differentiating feature. A workspace is a project and the services that make
       service shows its pid and the ports the scan sees it holding. A service started with
       sudo is shown but its controls are off, since Overture never uses root. Polled every
       ten seconds, only while the main window is showing
-- [ ] Per workspace resource roll up
-- [ ] Health checks: URL or TCP probe, with a per service state
+- [x] Per workspace resource roll up. `ps` now reports each process's group, and a service
+      leads its own, so a service's CPU and memory are everything in its group: `npm run dev`
+      counts the node server it started, not just the idle shell. Each running service row and
+      each workspace header shows the sum, refreshed with every scan. A service not yet in a
+      scan shows nothing rather than zero
+- [x] Health checks: URL or TCP probe, with a per service state. A service's optional health
+      URL must be http or https on this machine (`localhost`, `127.x`, `::1`), checked in the
+      editor and again before every request, so nothing leaves the machine. Without a URL, a TCP
+      connection to its expected port is the check. Running services are checked every five
+      seconds, together, with a two second timeout; any answer below 400 is healthy and
+      redirects are not followed. Each running row shows Healthy or Unhealthy with the last
+      answer on hover, the workspace header counts the unhealthy ones, and only changes are
+      logged (it stopped answering after passing, and it answers again). With nothing running,
+      a tick reads one counter. A dependency with a URL is ready only once it answers
 
 ## Phase 4: Polish and release
 
@@ -277,7 +293,8 @@ filter off.
 
 - `lsof` without root cannot see other users' sockets. Developer servers are the user's own, so this is not a practical limit.
 - UDP is scanned only when asked for, because an unfiltered UDP list is mostly system noise.
-- Resource figures come from `ps`, which reports CPU as a percentage of one core.
+- Resource figures come from `ps`, which reports CPU as a percentage of one core. A workspace total adds its services' figures, so it can read above 100%.
+- A process that leaves its service's group on purpose (`setsid`, a daemon that detaches) is no longer counted toward that service, and Stop does not reach it either.
 - Stopping a supervised service does not stick. A launchd job with `KeepAlive`, which is what `brew services` installs, is back on the same port in about 0.1s under a new pid. Overture now watches the port after a stop and says so instead of reporting success, but actually stopping one means going through its manager. For a Homebrew service, use Stop on the Homebrew screen, which goes through `brew services stop`.
 - A project is only found when the server's working directory is inside one. A process that changed directory to `/`, a server in a Docker container (whose working directory belongs to the container), and a loose script run from the home directory all correctly show no project rather than a guessed one.
 - A developer tool that ships as a GUI app and is not a recognized framework is hidden until its signature is added, for example an unrecognized server bundled inside an `.app`. The toggle reveals it, and the fix is a row in the signature table.

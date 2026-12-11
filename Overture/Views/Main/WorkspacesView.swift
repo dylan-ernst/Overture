@@ -27,6 +27,14 @@ struct WorkspacesView: View {
         )
     }
 
+    /// Recomputed from each scan, so the numbers move at the same pace as the Overview's.
+    private var usage: [UUID: ResourceUsage] {
+        ResourceUsage.perService(
+            groups: environment.runner.processGroups,
+            processes: environment.coordinator.snapshot.processes
+        )
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -122,11 +130,14 @@ struct WorkspacesView: View {
                         suggestionsCard
                     }
 
+                    let usage = self.usage
                     ForEach(workspaces) { workspace in
                         WorkspaceCard(
                             workspace: workspace,
                             runner: environment.runner,
                             lifecycle: environment.lifecycle,
+                            health: environment.health,
+                            usage: usage,
                             isExpanded: expandedFolders.contains(workspace.directoryPath),
                             onToggle: { toggleExpanded(workspace) },
                             onEdit: { editor = .edit(workspace) },
@@ -177,7 +188,7 @@ struct WorkspacesView: View {
     /// Says what this screen cannot do yet, rather than leaving the user to look for it.
     private var phaseNote: some View {
         Label(
-            "Each service starts on its own for now. Starting a whole workspace in dependency order comes next, and full output arrives with the Logs screen.",
+            "CPU and memory count each running service and every process it started. Health is checked every few seconds: the health URL when a service has one, otherwise its port. Service output is not captured yet.",
             systemImage: "info.circle"
         )
         .font(Theme.Typography.rowSubtitle)

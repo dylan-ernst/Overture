@@ -14,7 +14,7 @@ struct PSProcessInspector: ProcessInspecting {
     }
 
     func runningProcesses() async throws -> [Int32: SystemProcess] {
-        async let detailsTask = run(["-axww", "-o", "pid=,ppid=,user=,pcpu=,rss=,etime=,comm="])
+        async let detailsTask = run(["-axww", "-o", "pid=,ppid=,pgid=,user=,pcpu=,rss=,etime=,comm="])
         async let argumentsTask = run(["-axww", "-o", "pid=,args="])
 
         let details = try await detailsTask
@@ -44,7 +44,8 @@ struct PSProcessInspector: ProcessInspecting {
                 residentMemoryBytes: process.residentMemoryBytes,
                 uptime: process.uptime,
                 executablePath: resolved,
-                commandLine: process.commandLine
+                commandLine: process.commandLine,
+                processGroup: process.processGroup
             )
         }
     }

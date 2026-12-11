@@ -138,10 +138,14 @@ struct ServiceEditorSheet: View {
             TextField("Expected port", text: $draft.portText, prompt: Text("Optional"))
                 .font(Theme.Typography.metric)
             problemNote(where: Self.isPortProblem)
+
+            TextField("Health check URL", text: $draft.healthCheckText, prompt: Text("Optional, such as http://localhost:3000/health"))
+                .font(Theme.Typography.metric)
+            problemNote(matching: [.healthCheckNotAURL, .healthCheckNotLocal])
         } header: {
             Text("Run")
         } footer: {
-            note("Runs in \((draft.resolvedWorkingDirectory(in: workspaceDirectory) as NSString).abbreviatingWithTildeInPath) through your login shell, exactly as if typed in Terminal. The port is how Overture will tell the service is up.")
+            note("Runs in \((draft.resolvedWorkingDirectory(in: workspaceDirectory) as NSString).abbreviatingWithTildeInPath) through your login shell, exactly as if typed in Terminal. The port is how Overture tells the service is up. While it runs, Overture checks the health URL every few seconds, or connects to the port when there is no URL; any answer below 400 is healthy.")
         }
     }
 
@@ -171,7 +175,7 @@ struct ServiceEditorSheet: View {
         } header: {
             Text("Starts After")
         } footer: {
-            note("Overture starts these first and waits until each one's port is listening, or until it has launched if it has no port. If one does not come up, this service is not started.")
+            note("Overture starts these first and waits until each one's port is listening and its health URL answers, or until it has launched if it has neither. If one does not come up, this service is not started.")
         }
     }
 

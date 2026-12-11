@@ -223,6 +223,7 @@ final class WorkspaceStore {
     private func apply(_ draft: ServiceDraft, to service: WorkspaceService, siblings: [ServiceDraft.Sibling]) {
         service.workingDirectory = draft.trimmedWorkingDirectory
         service.expectedPort = draft.expectedPort
+        service.healthCheckURL = draft.healthCheckURL
         service.dependencyIDs = draft.savedDependencyIDs(siblings: siblings)
 
         let environment = draft.savedEnvironment

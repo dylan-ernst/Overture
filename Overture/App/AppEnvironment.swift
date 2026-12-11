@@ -15,6 +15,7 @@ final class AppEnvironment {
     let workspaces: WorkspaceStore
     let runner: ServiceRunner
     let lifecycle: WorkspaceLifecycle
+    let health: HealthMonitor
     let docker: DockerControlling
     /// Shared by the Docker screen and the sidebar count, so both read one poll.
     let dockerModel: DockerViewModel
@@ -46,11 +47,12 @@ final class AppEnvironment {
         self.modelContainer = modelContainer
         let secrets = KeychainSecretStore()
         // On the container's main context, which is the one the window's `@Query` reads.
-        self.workspaces = WorkspaceStore(
+        let store = WorkspaceStore(
             context: modelContainer.mainContext,
             secrets: secrets,
             activity: activity
         )
+        self.workspaces = store
         // Every port in the latest scan counts, not only the visible ones: a hidden process
         // holding the port would still make the service fail to bind.
         let runner = ServiceRunner(
@@ -69,13 +71,21 @@ final class AppEnvironment {
         // dependency that has just opened its port. A failed scan reads as not listening,
         // which ends in the bounded timeout rather than a false "ready".
         let portScanner = LsofPortScanner(runner: SystemCommandRunner())
+        let prober = HealthProber()
         self.lifecycle = WorkspaceLifecycle(
             runner: runner,
             activity: activity,
             isListening: { port in
                 guard let ports = try? await portScanner.listeningPorts() else { return false }
                 return ports.contains { $0.port == port }
-            }
+            },
+            isHealthy: { check in await prober.probe(check).isHealthy }
+        )
+        self.health = HealthMonitor(
+            runner: runner,
+            prober: prober,
+            activity: activity,
+            services: { try store.workspaces().flatMap(\.services) }
         )
     }
 
@@ -84,6 +94,7 @@ final class AppEnvironment {
     /// first time it is opened.
     func start() {
         coordinator.start()
+        health.start()
     }
 
     static func live() -> AppEnvironment {

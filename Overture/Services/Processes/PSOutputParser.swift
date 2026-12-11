@@ -10,6 +10,7 @@ enum PSOutputParser {
     struct Row: Equatable {
         let pid: Int32
         let parentPID: Int32
+        let processGroup: Int32
         let user: String
         let cpuPercent: Double
         let residentMemoryBytes: UInt64
@@ -17,7 +18,7 @@ enum PSOutputParser {
         let executablePath: String
     }
 
-    private static let fixedFieldCount = 6
+    private static let fixedFieldCount = 7
 
     /// Splits a line into the fixed leading fields and whatever remains.
     private static func split(_ line: String, fixedFields: Int) -> (fields: [Substring], remainder: String)? {
@@ -37,7 +38,7 @@ enum PSOutputParser {
         return (fields, tail)
     }
 
-    /// `ps -axww -o pid=,ppid=,user=,pcpu=,rss=,etime=,comm=`
+    /// `ps -axww -o pid=,ppid=,pgid=,user=,pcpu=,rss=,etime=,comm=`
     static func parseRows(_ output: String) -> [Int32: Row] {
         var rows: [Int32: Row] = [:]
         for line in output.split(separator: "\n", omittingEmptySubsequences: true) {
@@ -52,15 +53,17 @@ enum PSOutputParser {
         guard
             let pid = Int32(fields[0]),
             let parentPID = Int32(fields[1]),
-            let cpuPercent = Double(fields[3]),
-            let residentKilobytes = UInt64(fields[4]),
-            let uptime = parseElapsedTime(String(fields[5]))
+            let processGroup = Int32(fields[2]),
+            let cpuPercent = Double(fields[4]),
+            let residentKilobytes = UInt64(fields[5]),
+            let uptime = parseElapsedTime(String(fields[6]))
         else { return nil }
 
         return Row(
             pid: pid,
             parentPID: parentPID,
-            user: String(fields[2]),
+            processGroup: processGroup,
+            user: String(fields[3]),
             cpuPercent: cpuPercent,
             residentMemoryBytes: residentKilobytes * 1024,
             uptime: uptime,
@@ -93,7 +96,8 @@ enum PSOutputParser {
                 residentMemoryBytes: row.residentMemoryBytes,
                 uptime: row.uptime,
                 executablePath: row.executablePath,
-                commandLine: commandLines[row.pid] ?? row.executablePath
+                commandLine: commandLines[row.pid] ?? row.executablePath,
+                processGroup: row.processGroup
             )
         }
     }

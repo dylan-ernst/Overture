@@ -43,12 +43,13 @@ final class LsofFieldParserTests: XCTestCase {
 
 final class PSOutputParserTests: XCTestCase {
     func testParsesTheDetailPass() {
-        let line = "  4821   1 dylan  12.5  204800    01:02:03 /Users/dylan/.nvm/versions/node/v20.19.0/bin/node"
+        let line = "  4821   1  4800 dylan  12.5  204800    01:02:03 /Users/dylan/.nvm/versions/node/v20.19.0/bin/node"
 
         let row = PSOutputParser.parseRow(line)
 
         XCTAssertEqual(row?.pid, 4821)
         XCTAssertEqual(row?.parentPID, 1)
+        XCTAssertEqual(row?.processGroup, 4800, "A child of a service carries the group its leader started")
         XCTAssertEqual(row?.user, "dylan")
         XCTAssertEqual(row?.cpuPercent, 12.5)
         XCTAssertEqual(row?.residentMemoryBytes, 204_800 * 1024)
@@ -57,7 +58,7 @@ final class PSOutputParserTests: XCTestCase {
     }
 
     func testAnExecutablePathContainingSpacesSurvives() {
-        let line = "  900   1 dylan  0.0  1024    00:10 /Applications/OneDrive.app/Contents/MacOS/OneDrive Sync Service"
+        let line = "  900   1  900 dylan  0.0  1024    00:10 /Applications/OneDrive.app/Contents/MacOS/OneDrive Sync Service"
         XCTAssertEqual(
             PSOutputParser.parseRow(line)?.executablePath,
             "/Applications/OneDrive.app/Contents/MacOS/OneDrive Sync Service"
@@ -65,7 +66,7 @@ final class PSOutputParserTests: XCTestCase {
     }
 
     func testMergeJoinsTheTwoPasses() {
-        let rows = PSOutputParser.parseRows("  4821   1 dylan  1.0  1024    00:30 /opt/homebrew/bin/node")
+        let rows = PSOutputParser.parseRows("  4821   1  4821 dylan  1.0  1024    00:30 /opt/homebrew/bin/node")
         let commandLines = PSOutputParser.parseCommandLines("  4821 node /Users/dylan/app/node_modules/.bin/vite")
 
         let processes = PSOutputParser.merge(rows: rows, commandLines: commandLines)
@@ -74,10 +75,11 @@ final class PSOutputParserTests: XCTestCase {
         XCTAssertEqual(process?.executablePath, "/opt/homebrew/bin/node", "comm is the real path, not argv zero")
         XCTAssertEqual(process?.commandLine, "node /Users/dylan/app/node_modules/.bin/vite")
         XCTAssertEqual(process?.name, "node")
+        XCTAssertEqual(process?.processGroup, 4821)
     }
 
     func testAProcessMissingItsCommandLineFallsBackToItsPath() {
-        let rows = PSOutputParser.parseRows("  77   1 dylan  0.0  512    00:01 /usr/bin/whatever")
+        let rows = PSOutputParser.parseRows("  77   1  77 dylan  0.0  512    00:01 /usr/bin/whatever")
         let processes = PSOutputParser.merge(rows: rows, commandLines: [:])
         XCTAssertEqual(processes[77]?.commandLine, "/usr/bin/whatever")
     }
@@ -87,7 +89,7 @@ final class PSOutputParserTests: XCTestCase {
             func run(_ command: Command) async throws -> CommandResult {
                 let isDetailPass = command.arguments.contains { $0.contains("comm=") }
                 let output = isDetailPass
-                    ? "  10   1 dylan  0.0  1024    00:30 node\n  11   1 dylan  0.0  1024    00:30 /opt/homebrew/bin/postgres"
+                    ? "  10   1  10 dylan  0.0  1024    00:30 node\n  11   1  11 dylan  0.0  1024    00:30 /opt/homebrew/bin/postgres"
                     : "  10 node server.js\n  11 /opt/homebrew/bin/postgres -D /data"
                 return CommandResult(exitCode: 0, standardOutput: output, standardError: "")
             }
