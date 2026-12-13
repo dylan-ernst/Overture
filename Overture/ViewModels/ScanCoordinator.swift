@@ -130,20 +130,21 @@ final class ScanCoordinator {
     }
 
     private func recordChanges(from old: SystemSnapshot, to new: SystemSnapshot) {
+        let isRelevant: (DevService) -> Bool = { [currentUser] service in
+            self.settings.showAllPorts || ServiceFilter.isDeveloperService(service, currentUser: currentUser)
+        }
+
         guard hasCompletedFirstScan else {
             hasCompletedFirstScan = true
             activity.record(.info, "Found \(developerServices.count) development services.", about: .system)
             for conflict in new.conflicts {
-                activity.record(.warning, "Port \(conflict.port) is held by \(conflict.summary).", about: .port(conflict.port))
+                recordConflict(conflict, isRelevant: isRelevant)
             }
             return
         }
 
         let oldIDs = Set(old.services.map(\.id))
         let newIDs = Set(new.services.map(\.id))
-        let isRelevant: (DevService) -> Bool = { [currentUser] service in
-            self.settings.showAllPorts || ServiceFilter.isDeveloperService(service, currentUser: currentUser)
-        }
 
         for service in new.services where !oldIDs.contains(service.id) && isRelevant(service) {
             activity.record(.success, "\(service.displayName) started listening on port \(service.port).", about: .port(service.port))
@@ -155,7 +156,14 @@ final class ScanCoordinator {
 
         let oldConflictPorts = Set(old.conflicts.map(\.port))
         for conflict in new.conflicts where !oldConflictPorts.contains(conflict.port) {
-            activity.record(.warning, "Port \(conflict.port) is held by \(conflict.summary).", about: .port(conflict.port))
+            recordConflict(conflict, isRelevant: isRelevant)
         }
+    }
+
+    /// Every conflict is logged, but only one that touches something the user can see is
+    /// worth a notification, the same rule `relevantConflicts` applies on screen.
+    private func recordConflict(_ conflict: PortConflict, isRelevant: (DevService) -> Bool) {
+        let alert: AlertKind? = conflict.services.contains(where: isRelevant) ? .portConflict : nil
+        activity.record(.warning, "Port \(conflict.port) is held by \(conflict.summary).", about: .port(conflict.port), alert: alert)
     }
 }

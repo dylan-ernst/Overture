@@ -13,7 +13,7 @@ everything below it is the plan, not a promise about today.
 | 1 | Foundation: architecture, menu bar, window, ports, processes, framework detection | Built |
 | 2 | Workspaces, persistence, service lifecycle | Built |
 | 3 | Docker, Compose, Homebrew services, resource monitoring, health checks | Built |
-| 4 | Notifications, shortcuts, import and export, tests, packaging, release | Planned |
+| 4 | Notifications, shortcuts, import and export, tests, packaging, release | In progress |
 
 ## Principles
 
@@ -241,11 +241,30 @@ The differentiating feature. A workspace is a project and the services that make
 
 ## Phase 4: Polish and release
 
-- [ ] Native notifications: crash, port conflict, workspace started, health check failed, resource threshold
+- [x] Native notifications: crash, port conflict, workspace started, health check failed, resource threshold.
+      The code that records an activity event marks it as an alert (`AlertKind`), so nothing is
+      guessed from wording; `AlertNotifier` shows it through `UNUserNotificationCenter`, banners
+      included while Overture is in front. Each kind has its own switch in Settings (stored as
+      the ones turned off, so a new kind starts on). The permission prompt waits for the first
+      real alert; a refusal or a failed delivery is said once on the Logs page. The same alert
+      is shown at most once a minute. A port conflict alerts only when it touches something
+      visible. The resource threshold is the kernel's memory pressure level
+      (`kern.memorystatus_vm_pressure_level`), alerting once per spell of pressure
+- [x] Whole-machine CPU and memory bars in the popover, in the style of the storage bar in
+      System Settings: one colour in shades, flat, a label on hover. CPU from
+      `host_statistics` load ticks (32-bit, wrapping), memory from `host_statistics64` split
+      the way Activity Monitor splits it. "Your projects" is drawn out of each bar. Sampled
+      every 2s while the popover or the CPU & Memory page is showing, every 30s otherwise
+- [x] CPU & Memory page: the same bars with a legend, then every process on the Mac tagged
+      with the segment it fills, CPU as a share of the whole Mac so rows add up to the bar,
+      sort by CPU or memory, filter, search, copy, reveal. States plainly that kernel CPU time
+      and wired, compressed and cached memory have no process row
 - [ ] Global keyboard shortcuts
 - [ ] Workspace import and export as JSON, validated on import, with explicit approval before
       any imported command is ever run
-- [ ] Launch at login
+- [x] Launch at login, through `SMAppService.mainApp`, read back from macOS rather than stored,
+      so a change in System Settings > Login Items is never contradicted. Waiting for approval
+      and a failure are both shown under the switch
 - [ ] Performance pass: scan cost, idle cost, memory ceiling
 - [ ] App icon and visual polish pass
 - [ ] README with screenshots and a demo recording, CONTRIBUTING, issue templates

@@ -32,6 +32,11 @@ struct MenuBarContentView: View {
             header(allGroups)
                 .padding(.bottom, Theme.Spacing.medium)
 
+            SystemUsagePanel(monitor: environment.systemUsage)
+                .padding(.bottom, Theme.Spacing.small + 2)
+                // Above the controls, so a hover label rising out of it is never covered.
+                .zIndex(1)
+
             controls(allGroups)
                 .padding(.bottom, Theme.Spacing.small + 2)
 

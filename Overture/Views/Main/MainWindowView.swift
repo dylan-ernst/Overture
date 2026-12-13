@@ -215,7 +215,7 @@ struct MainWindowView: View {
 
     /// Read from AppKit rather than view lifecycle, which a `Window` scene never reports
     /// on close. Minimised counts as not visible.
-    private static var isMainWindowVisible: Bool {
+    static var isMainWindowVisible: Bool {
         NSApp.windows.contains { $0.identifier?.rawValue == windowID && $0.isVisible }
     }
 
@@ -229,7 +229,13 @@ struct MainWindowView: View {
         case .ports:
             PortsView(environment: environment, chrome: chrome)
         case .settings:
-            SettingsView(settings: environment.settings, coordinator: environment.coordinator, chrome: chrome)
+            SettingsView(
+                settings: environment.settings,
+                coordinator: environment.coordinator,
+                launchAtLogin: environment.launchAtLogin,
+                alerts: environment.alerts,
+                chrome: chrome
+            )
         case .workspaces:
             WorkspacesView(environment: environment, chrome: chrome)
         case .logs:
@@ -238,6 +244,8 @@ struct MainWindowView: View {
             DockerView(environment: environment, chrome: chrome)
         case .homebrew:
             HomebrewView(environment: environment, chrome: chrome)
+        case .resources:
+            ResourcesView(environment: environment, chrome: chrome)
         }
     }
 }

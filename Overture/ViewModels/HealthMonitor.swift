@@ -122,7 +122,7 @@ final class HealthMonitor {
             }
             hasPassed.insert(id)
         } else if hasPassed.contains(id), previous?.isHealthy == true {
-            activity.record(.warning, "\(label) stopped answering its health check at \(check.summary): \(status.detail)", about: subject)
+            activity.record(.warning, "\(label) stopped answering its health check at \(check.summary): \(status.detail)", about: subject, alert: .healthCheckFailed)
         }
     }
 

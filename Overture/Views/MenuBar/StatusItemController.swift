@@ -13,11 +13,13 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private var host: NSViewController?
     private let viewModel: MenuBarViewModel
     private let activation: AppActivationController
+    private let systemUsage: SystemUsageMonitor
 
     init(environment: AppEnvironment, activation: AppActivationController) {
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.viewModel = MenuBarViewModel(coordinator: environment.coordinator, settings: environment.settings)
         self.activation = activation
+        self.systemUsage = environment.systemUsage
         super.init()
 
         configurePopover(environment: environment)
@@ -109,8 +111,14 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         statusItem.button?.highlight(true)
     }
 
+    /// The usage bars sample quickly only while someone can see them.
+    func popoverWillShow(_ notification: Notification) {
+        systemUsage.setVisible(true)
+    }
+
     func popoverDidClose(_ notification: Notification) {
         statusItem.button?.highlight(false)
+        systemUsage.setVisible(false)
     }
 
     // MARK: - Label

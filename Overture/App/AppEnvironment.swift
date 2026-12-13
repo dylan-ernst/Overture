@@ -21,6 +21,10 @@ final class AppEnvironment {
     let dockerModel: DockerViewModel
     /// Shared by the Homebrew screen and the sidebar count, so both read one poll.
     let homebrewModel: HomebrewViewModel
+    let launchAtLogin: LaunchAtLogin
+    let alerts: AlertNotifier
+    /// The whole machine's CPU and memory, for the popover's usage bars.
+    let systemUsage: SystemUsageMonitor
 
     /// Where the popover's header buttons asked the main window to go. The window takes
     /// it and clears it, whether it was already open or is opening because of the request.
@@ -35,7 +39,10 @@ final class AppEnvironment {
         actions: ServiceActions,
         modelContainer: ModelContainer,
         docker: DockerControlling = DockerCLIClient(runner: SystemCommandRunner(), locator: DockerLocator()),
-        homebrew: HomebrewControlling = HomebrewCLIClient(runner: SystemCommandRunner(), locator: HomebrewLocator())
+        homebrew: HomebrewControlling = HomebrewCLIClient(runner: SystemCommandRunner(), locator: HomebrewLocator()),
+        loginItem: LoginItemControlling = MainAppLoginItem(),
+        notifier: UserNotifying = SystemUserNotifier(),
+        statsReader: SystemStatsReading = MachSystemStatsReader()
     ) {
         self.docker = docker
         self.dockerModel = DockerViewModel(client: docker, activity: activity)
@@ -45,6 +52,9 @@ final class AppEnvironment {
         self.coordinator = coordinator
         self.actions = actions
         self.modelContainer = modelContainer
+        self.launchAtLogin = LaunchAtLogin(item: loginItem, activity: activity)
+        self.alerts = AlertNotifier(notifier: notifier, settings: settings, activity: activity)
+        self.systemUsage = SystemUsageMonitor(reader: statsReader, coordinator: coordinator, activity: activity)
         let secrets = KeychainSecretStore()
         // On the container's main context, which is the one the window's `@Query` reads.
         let store = WorkspaceStore(
@@ -93,8 +103,11 @@ final class AppEnvironment {
     /// dropdown's content is built lazily and the menu bar count must be right before the
     /// first time it is opened.
     func start() {
+        // First, so an alert raised by the first scan is not missed.
+        alerts.start()
         coordinator.start()
         health.start()
+        systemUsage.start()
     }
 
     static func live() -> AppEnvironment {

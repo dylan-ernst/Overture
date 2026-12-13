@@ -56,6 +56,7 @@ final class AppSettings {
         static let showAllPorts = "showAllPorts"
         static let showPortCountInMenuBar = "showPortCountInMenuBar"
         static let hideInactiveWorkspacesInPopover = "hideInactiveWorkspacesInPopover"
+        static let disabledAlerts = "disabledAlerts"
     }
 
     private let defaults: UserDefaults
@@ -95,6 +96,24 @@ final class AppSettings {
         didSet { defaults.set(hideInactiveWorkspacesInPopover, forKey: Key.hideInactiveWorkspacesInPopover) }
     }
 
+    /// Alerts the user switched off. Stored as the ones turned off rather than on, so an
+    /// alert added in a later version starts on.
+    private(set) var disabledAlerts: Set<AlertKind> {
+        didSet { defaults.set(disabledAlerts.map(\.rawValue).sorted(), forKey: Key.disabledAlerts) }
+    }
+
+    func isAlertEnabled(_ kind: AlertKind) -> Bool {
+        !disabledAlerts.contains(kind)
+    }
+
+    func setAlert(_ kind: AlertKind, enabled: Bool) {
+        if enabled {
+            disabledAlerts.remove(kind)
+        } else {
+            disabledAlerts.insert(kind)
+        }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: [
@@ -118,6 +137,9 @@ final class AppSettings {
         self.showAllPorts = defaults.bool(forKey: Key.showAllPorts)
         self.showPortCountInMenuBar = defaults.bool(forKey: Key.showPortCountInMenuBar)
         self.hideInactiveWorkspacesInPopover = defaults.bool(forKey: Key.hideInactiveWorkspacesInPopover)
+        // Names this version does not know are dropped rather than failing the whole set.
+        let storedAlerts = defaults.stringArray(forKey: Key.disabledAlerts) ?? []
+        self.disabledAlerts = Set(storedAlerts.compactMap(AlertKind.init(rawValue:)))
     }
 
     /// True when nothing has been changed from what Overture ships with, so the settings
@@ -131,6 +153,7 @@ final class AppSettings {
             && showAllPorts == Default.showAllPorts
             && showPortCountInMenuBar == Default.showPortCountInMenuBar
             && hideInactiveWorkspacesInPopover == Default.hideInactiveWorkspacesInPopover
+            && disabledAlerts == Default.disabledAlerts
     }
 
     /// Puts every preference back to what Overture ships with.
@@ -146,6 +169,7 @@ final class AppSettings {
         showAllPorts = Default.showAllPorts
         showPortCountInMenuBar = Default.showPortCountInMenuBar
         hideInactiveWorkspacesInPopover = Default.hideInactiveWorkspacesInPopover
+        disabledAlerts = Default.disabledAlerts
     }
 }
 
@@ -160,4 +184,5 @@ private enum Default {
     static let showAllPorts = false
     static let showPortCountInMenuBar = true
     static let hideInactiveWorkspacesInPopover = false
+    static let disabledAlerts: Set<AlertKind> = []
 }

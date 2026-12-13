@@ -117,6 +117,20 @@ enum Theme {
         static let logsSheetHeight: CGFloat = 500
     }
 
+    /// The CPU & Memory page's process list.
+    enum Resources {
+        static let cardRadius = Docker.cardRadius
+        static let listInset = Docker.listInset
+        static let rowHorizontalPadding = Docker.rowHorizontalPadding
+        static let rowHeight: CGFloat = 36
+        /// Fixed columns, so figures line up down the list.
+        static let pidColumn: CGFloat = 64
+        static let userColumn: CGFloat = 96
+        static let cpuColumn: CGFloat = 76
+        static let memoryColumn: CGFloat = 84
+        static let swatchColumn: CGFloat = 16
+    }
+
     /// The Homebrew screen shares the Docker screen's card and row geometry, so the two read
     /// as one family.
     enum Homebrew {
@@ -126,6 +140,28 @@ enum Theme {
         static let portColumn = Docker.portColumn
         static let actionColumn = Docker.actionColumn
         static let maximumPortPills = Docker.maximumPortPills
+    }
+
+    /// The popover's whole-machine CPU and memory bars.
+    enum Usage {
+        static let barHeight: CGFloat = 10
+        static let barRadius: CGFloat = 3
+        /// Fixed columns, so both bars start and end at the same x.
+        static let titleColumn: CGFloat = 50
+        static let summaryColumn: CGFloat = 82
+        static let rowSpacing: CGFloat = 9
+        /// The hairline between neighbouring segments.
+        static let segmentGap: CGFloat = 1
+        /// Narrowest a non-empty segment is drawn, so a sliver can still be found and hovered.
+        static let minimumSegment: CGFloat = 4
+        /// Segments other than the hovered one fade to this, so it stands out.
+        static let unhoveredOpacity: Double = 0.45
+        /// The bar's one colour, strongest shade first: projects, apps, then what macOS keeps.
+        static let shadeOpacities: [Double] = [1.0, 0.7, 0.5, 0.34, 0.2]
+        static let tooltipGap: CGFloat = 5
+        static let swatch: CGFloat = 8
+        /// Segments resizing as a new sample arrives.
+        static let valueAnimation = Animation.easeInOut(duration: 0.35)
     }
 
     enum Typography {
@@ -165,6 +201,11 @@ enum Theme {
         static let popoverRowName = Font.system(size: 12, weight: .regular)
         static let popoverRowDetail = Font.system(size: 12, weight: .regular)
         static let portPill = Font.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit()
+        static let usageTitle = Font.system(size: 11.5, weight: .medium)
+        static let usageSummary = Font.system(size: 11, weight: .medium).monospacedDigit()
+        static let usageTooltipName = Font.system(size: 11.5, weight: .semibold)
+        static let usageTooltipAmount = Font.system(size: 11.5, weight: .regular).monospacedDigit()
+        static let usageTooltipDetail = Font.system(size: 10.5, weight: .regular)
     }
 
     /// Every surface colour in the window, so the whole app re-skins from one place.
@@ -228,6 +269,17 @@ enum Theme {
             scheme == .dark
                 ? Color(red: 0.80, green: 0.67, blue: 1.00)
                 : Color(red: 0.50, green: 0.29, blue: 0.84)
+        }
+
+        /// The usage bars' one colour: the port pills' lavender, so the popover keeps a
+        /// single accent.
+        static func usageTint(_ scheme: ColorScheme) -> Color {
+            portPill(scheme)
+        }
+
+        /// The empty part of a usage bar.
+        static func usageTrackFill(_ scheme: ColorScheme) -> Color {
+            scheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.06)
         }
 
         /// A selected log row: a blue wash, as in the reference, rather than the gray

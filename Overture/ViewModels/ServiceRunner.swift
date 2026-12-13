@@ -270,9 +270,9 @@ final class ServiceRunner {
         case .exited(code: 0):
             activity.record(.info, "\(label) finished.", about: subjects[id] ?? .service(nil))
         case .exited(let code):
-            activity.record(.failure, "\(label) exited with code \(code).\(lastLine)", about: subjects[id] ?? .service(nil))
+            activity.record(.failure, "\(label) exited with code \(code).\(lastLine)", about: subjects[id] ?? .service(nil), alert: .serviceCrashed)
         case .signalled(let signal):
-            activity.record(.failure, "\(label) was ended by signal \(signal).\(lastLine)", about: subjects[id] ?? .service(nil))
+            activity.record(.failure, "\(label) was ended by signal \(signal).\(lastLine)", about: subjects[id] ?? .service(nil), alert: .serviceCrashed)
         }
     }
 

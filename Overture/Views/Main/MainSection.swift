@@ -6,6 +6,7 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
     case overview
     case workspaces
     case ports
+    case resources
     case docker
     case homebrew
     case logs
@@ -18,6 +19,7 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
         case .overview: "Overview"
         case .workspaces: "Workspaces"
         case .ports: "Ports"
+        case .resources: "CPU & Memory"
         case .docker: "Docker"
         case .homebrew: "Homebrew"
         case .logs: "Logs"
@@ -30,6 +32,7 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
         case .overview: "house"
         case .workspaces: "square.3.layers.3d"
         case .ports: "point.3.connected.trianglepath.dotted"
+        case .resources: "cpu"
         case .docker: "shippingbox"
         case .homebrew: "mug"
         case .logs: "apple.terminal"
@@ -44,6 +47,7 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
         case .overview: "Services, resources and recent activity"
         case .workspaces: "Projects and the services they run"
         case .ports: "Every listening port and the process behind it"
+        case .resources: "Every process, and how much of this Mac it is using"
         case .docker: "Containers and Compose projects"
         case .homebrew: "Homebrew services on this Mac"
         case .logs: "Activity, events, and service changes"

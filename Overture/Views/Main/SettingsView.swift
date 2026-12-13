@@ -5,6 +5,8 @@ struct SettingsView: View {
 
     /// Read only, and only for the hidden port count. Settings changes nothing about a scan.
     let coordinator: ScanCoordinator
+    let launchAtLogin: LaunchAtLogin
+    let alerts: AlertNotifier
     let chrome: SectionChrome
 
     @State private var isConfirmingReset = false
@@ -24,6 +26,8 @@ struct SettingsView: View {
 
     private var form: some View {
         Form {
+            startupSection
+            notificationsSection
             refreshSection
             visibilitySection
             stoppingSection
@@ -34,6 +38,12 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
+        // Both can be changed in System Settings while Overture runs, so they are read
+        // again whenever this screen opens rather than trusted from launch.
+        .task {
+            launchAtLogin.refresh()
+            await alerts.refreshPermission()
+        }
         .confirmationDialog(
             "Put every setting back to its default?",
             isPresented: $isConfirmingReset,
@@ -47,6 +57,51 @@ struct SettingsView: View {
     }
 
     // MARK: Sections
+
+    private var startupSection: some View {
+        Section("Startup") {
+            Toggle("Open Overture at login", isOn: Binding(
+                get: { launchAtLogin.isOn },
+                set: { launchAtLogin.setEnabled($0) }
+            ))
+
+            switch launchAtLogin.status {
+            case .requiresApproval:
+                warning("macOS is holding Overture back until you allow it in System Settings, under General > Login Items.")
+                Button("Open Login Items") { launchAtLogin.openSystemSettings() }
+            case .notFound:
+                warning("macOS could not find this copy of Overture to register. Move it to the Applications folder and try again.")
+            case .enabled, .disabled:
+                note("Overture opens in the menu bar with no window, so it is ready before you start your first dev server.")
+            }
+
+            if let error = launchAtLogin.lastError {
+                warning("The last change did not take: \(error)")
+            }
+        }
+    }
+
+    private var notificationsSection: some View {
+        Section("Notifications") {
+            ForEach(AlertKind.allCases) { kind in
+                Toggle(kind.settingName, isOn: Binding(
+                    get: { settings.isAlertEnabled(kind) },
+                    set: { settings.setAlert(kind, enabled: $0) }
+                ))
+            }
+
+            switch alerts.permission {
+            case .notDetermined:
+                note("macOS asks the first time Overture has something to tell you. You can allow it now instead.")
+                Button("Allow Notifications") { Task { await alerts.requestPermission() } }
+            case .denied:
+                warning("Notifications are turned off for Overture in System Settings, so these only appear on the Logs page.")
+                Button("Open Notification Settings") { Self.openNotificationSettings() }
+            case .allowed:
+                note("Every alert is also on the Logs page. The same alert is shown at most once a minute, so a service crashing in a loop is one banner.")
+            }
+        }
+    }
 
     private var refreshSection: some View {
         Section("Refresh") {
@@ -137,6 +192,23 @@ struct SettingsView: View {
     }
 
     // MARK: Pieces
+
+    private func warning(_ text: String) -> some View {
+        Label {
+            Text(text)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Color(tone: .orange))
+        }
+        .font(Theme.Typography.rowSubtitle)
+        .foregroundStyle(.secondary)
+    }
+
+    private static func openNotificationSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
+        NSWorkspace.shared.open(url)
+    }
 
     private func note(_ text: String) -> some View {
         Text(text)

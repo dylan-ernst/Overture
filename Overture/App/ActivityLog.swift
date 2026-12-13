@@ -120,6 +120,9 @@ extension ActivityProject {
 final class ActivityLog {
     private(set) var events: [ActivityEvent] = []
     private let limit: Int
+    /// Told about every event recorded as an alert, which is how notifications are shown.
+    /// One listener, set once at launch by `AlertNotifier`.
+    var alertHandler: (@MainActor (ActivityEvent, AlertKind) -> Void)?
 
     init(limit: Int = 500) {
         self.limit = limit
@@ -129,11 +132,16 @@ final class ActivityLog {
         _ kind: ActivityEvent.Kind,
         _ message: String,
         about subject: ActivitySubject = .system,
+        alert: AlertKind? = nil,
         at date: Date = Date()
     ) {
-        events.insert(ActivityEvent(date: date, kind: kind, message: message, subject: subject), at: 0)
+        let event = ActivityEvent(date: date, kind: kind, message: message, subject: subject)
+        events.insert(event, at: 0)
         if events.count > limit {
             events.removeLast(events.count - limit)
+        }
+        if let alert {
+            alertHandler?(event, alert)
         }
     }
 

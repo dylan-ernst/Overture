@@ -126,7 +126,7 @@ final class WorkspaceLifecycle {
         }
         if targets == nil {
             if failed == 0 {
-                activity.record(.success, "Started the \(workspace.name) workspace.", about: .workspace)
+                activity.record(.success, "Started the \(workspace.name) workspace.", about: .workspace, alert: .workspaceStarted)
             } else {
                 activity.record(.warning, "\(order.count - failed) of \(order.count) services in \(workspace.name) are up. The messages above say why the rest are not.", about: .workspace)
             }
