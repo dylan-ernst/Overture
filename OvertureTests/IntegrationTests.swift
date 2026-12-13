@@ -192,7 +192,11 @@ final class LiveProjectLookupTests: XCTestCase {
     override func tearDown() async throws {
         if let listener, listener.isRunning {
             listener.terminate()
-            listener.waitUntilExit()
+            // Bounded poll rather than `waitUntilExit()`, which hung this tearDown for over
+            // ten minutes once after nc had already exited.
+            for _ in 0..<30 where listener.isRunning {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
         }
         listener = nil
 
