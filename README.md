@@ -17,6 +17,8 @@ with one click to open, start or stop it.
 ![Tests](https://img.shields.io/badge/tests-341-3ddc84)
 ![Dependencies](https://img.shields.io/badge/dependencies-0-b06cff)
 
+**[Download the latest release](https://github.com/dylan-ernst/Overture/releases/latest)** · macOS 14 or later · Apple Silicon and Intel
+
 </div>
 
 ---
@@ -161,12 +163,30 @@ No account, no backend, no telemetry, no network call. Health checks only accept
 `localhost`, `127.x` and `::1` URLs, checked when you save and again before every request.
 Nothing leaves your Mac.
 
-## Run it
+## Install
+
+1. Download `Overture-<version>.dmg` from the [latest release](https://github.com/dylan-ernst/Overture/releases/latest).
+2. Open it and drag **Overture** into **Applications**.
+3. Open it once from Applications. Overture is not notarized by Apple yet, so macOS stops the
+   first launch:
+   - **macOS 15 and later:** open **System Settings > Privacy & Security**, scroll down and click
+     **Open Anyway**.
+   - **macOS 14:** right-click Overture, choose **Open**, then **Open** again.
+   - Or, from Terminal: `xattr -dr com.apple.quarantine /Applications/Overture.app`
+
+That warning is about the missing Apple notarization, not about what Overture does. It is
+open source, so you can read every line or build it yourself.
+
+Overture lives in the menu bar, with no Dock icon. To have it there every time, turn on
+**Settings > Startup > Open Overture at login**.
+
+## Build from source
 
 ```sh
 make run      # build and launch
 make test     # unit tests, plus live tests against lsof, ps and kill
 make build    # build only
+make dmg      # a universal Release build, packaged as build/Overture-<version>.dmg
 ```
 
 Or open `Overture.xcodeproj` in Xcode and press Run. Requires macOS 14 or later and Xcode 16.
