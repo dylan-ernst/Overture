@@ -239,7 +239,15 @@ struct WorkspaceEditorSheet: View {
     private func lookUpFavicon() {
         let folder = WorkspaceDraft.normalize(draft.directoryPath)
         FaviconCache.shared.forget(folder)
-        favicon = FaviconCache.shared.favicon(in: folder)
+        // Off the main thread: the folder may be one macOS asks permission for first.
+        Task {
+            let found = await FaviconCache.shared.lookUp(folder)
+            // Only if the folder has not changed again while the lookup was out.
+            if WorkspaceDraft.normalize(draft.directoryPath) == folder {
+                favicon = found
+                if let found { await FaviconCache.shared.loadImage(at: found) }
+            }
+        }
     }
 
     private func loadOtherFolders() {

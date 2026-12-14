@@ -84,29 +84,62 @@ final class FaviconLocatorTests: XCTestCase {
     }
 
     @MainActor
-    func testTheCacheSeesANewFaviconOnceItLooksAgain() throws {
+    func testTheCacheSeesANewFaviconOnceItLooksAgain() async throws {
         let cache = FaviconCache()
-        let start = Date()
-        XCTAssertNil(cache.favicon(in: root.path, now: start))
+        let first = await cache.lookUp(root.path)
+        XCTAssertNil(first)
 
         let png = try Self.writePNG("public/favicon.png", in: root)
-        XCTAssertNil(cache.favicon(in: root.path, now: start.addingTimeInterval(1)), "Still within the lookup lifetime.")
-        XCTAssertEqual(
-            cache.favicon(in: root.path, now: start.addingTimeInterval(FaviconCache.lookupLifetime + 1))?.path,
-            png.path
-        )
+        XCTAssertNil(cache.favicon(in: root.path, now: Date()), "Still the remembered answer until it looks again.")
+        let found = await cache.lookUp(root.path)
+        XCTAssertEqual(found?.path, png.path)
+        XCTAssertEqual(cache.favicon(in: root.path)?.path, png.path)
 
         cache.forget(root.path)
         try FileManager.default.removeItem(at: png)
-        XCTAssertNil(cache.favicon(in: root.path, now: start.addingTimeInterval(FaviconCache.lookupLifetime + 2)))
+        let gone = await cache.lookUp(root.path)
+        XCTAssertNil(gone)
+    }
+
+    /// The first read answers from memory at once and starts the lookup; the answer is there
+    /// a moment later without anyone asking again. This is what keeps a folder behind a
+    /// privacy prompt from freezing the window.
+    @MainActor
+    func testAReadNeverWaitsOnTheDiskAndFillsInLater() async throws {
+        let png = try Self.writePNG("public/favicon.png", in: root)
+        let cache = FaviconCache()
+
+        XCTAssertNil(cache.favicon(in: root.path), "Nothing is known yet, and the read does not wait to find out.")
+        for _ in 0..<50 where cache.favicon(in: root.path) == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(cache.favicon(in: root.path)?.path, png.path)
+
+        XCTAssertNil(cache.image(at: png))
+        for _ in 0..<50 where cache.image(at: png) == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(cache.image(at: png)?.size, NSSize(width: 4, height: 4))
     }
 
     @MainActor
-    func testTheCacheDecodesTheImage() throws {
+    func testTheCacheDecodesTheImage() async throws {
         let png = try Self.writePNG("public/favicon.png", in: root)
-        let image = try XCTUnwrap(FaviconCache().image(at: png))
+        let loaded = await FaviconCache().loadImage(at: png)
+        let image = try XCTUnwrap(loaded)
         XCTAssertTrue(image.isValid)
         XCTAssertEqual(image.size, NSSize(width: 4, height: 4))
+    }
+
+    @MainActor
+    func testADeletedFaviconIsDropped() async throws {
+        let cache = FaviconCache()
+        let png = try Self.writePNG("public/favicon.png", in: root)
+        _ = await cache.loadImage(at: png)
+
+        try FileManager.default.removeItem(at: png)
+        let missing = await cache.loadImage(at: png)
+        XCTAssertNil(missing, "A favicon that was deleted is dropped, not kept from memory.")
     }
 }
 
@@ -150,8 +183,9 @@ final class WorkspaceFaviconChoiceTests: XCTestCase {
     }
 
     @MainActor
-    func testAWorkspaceShowsItsFaviconUnlessASymbolWasPicked() {
+    func testAWorkspaceShowsItsFaviconUnlessASymbolWasPicked() async {
         let workspace = Workspace(name: "Site", directoryPath: project.path)
+        await FaviconCache.shared.lookUp(project.path)
         XCTAssertEqual(workspace.shownFaviconURL?.lastPathComponent, "favicon.png")
 
         workspace.prefersSymbol = true
